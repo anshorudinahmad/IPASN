@@ -63,9 +63,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   IP-ASN Gunungkidul
                 </h1>
-                <span className="px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase bg-gradient-to-r from-amber-200 to-amber-300 text-amber-950 rounded-full border border-amber-400/60 shadow-xs">
-                  IKHLAS BERAMAL
-                </span>
               </div>
               <p className="text-xs font-semibold text-emerald-800/80 flex items-center gap-1">
                 <Building2 className="w-3 h-3 text-[#D4AF37]" />
