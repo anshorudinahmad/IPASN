@@ -1,16 +1,14 @@
 import React from 'react';
 import { KemenagLogo } from './KemenagLogo';
-import { BarChart3, ChevronRight, Zap, CheckCircle2 } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 
 interface HeroBannerProps {
-  onGoToDashboard: () => void;
   currentStep: 1 | 2 | 3;
   onSelectStep: (step: 1 | 2 | 3) => void;
   hasSearchedASN: boolean;
 }
 
 export const HeroBanner: React.FC<HeroBannerProps> = ({
-  onGoToDashboard,
   currentStep,
   onSelectStep,
   hasSearchedASN,
@@ -60,25 +58,6 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             </div>
           </div>
 
-          {/* Right Action: Glowing 3D Dashboard Button */}
-          <div className="self-start lg:self-center shrink-0">
-            <button
-              onClick={onGoToDashboard}
-              className="group relative flex items-center space-x-3.5 px-7 py-4 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-600 to-[#006640] hover:from-orange-600 hover:via-emerald-700 hover:to-[#005032] text-white font-extrabold text-sm sm:text-base shadow-xl shadow-emerald-950/20 ring-2 ring-white/60 transition-all duration-300 transform hover:-translate-y-0.5 hover:shadow-2xl active:translate-y-0 cursor-pointer"
-            >
-              <div className="p-2 rounded-xl bg-white/20 backdrop-blur-md">
-                <BarChart3 className="w-5 h-5 text-white" />
-              </div>
-              <div className="text-left leading-tight">
-                <span className="block text-white text-base font-black tracking-wide">
-                  Dashboard
-                </span>
-                <span className="block text-amber-200 text-xs font-bold tracking-widest uppercase">
-                  3D WebGL
-                </span>
-              </div>
-            </button>
-          </div>
         </div>
       </div>
 
@@ -117,7 +96,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                   )}
                 </div>
                 <div className="text-sm font-extrabold text-slate-900">
-                  Pencarian NIP
+                  Isikan NIP
                 </div>
                 <div className="text-[11px] text-slate-500 font-medium">
                   Verifikasi 18 digit

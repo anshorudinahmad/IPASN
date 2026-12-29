@@ -2,9 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ActiveMenu, ASNRecord } from './types';
 import { Navbar } from './components/Navbar';
 import { Menu1InputUpdate } from './components/Menu1InputUpdate';
-import { Menu2Dashboard } from './components/Menu2Dashboard';
-import { Menu3Daftar } from './components/Menu3Daftar';
-import { Menu4RekapBelum } from './components/Menu4RekapBelum';
+import { RekapitulasiPengisian } from './components/RekapitulasiPengisian';
 import { SheetsModal } from './components/SheetsModal';
 import { KemenagLogo } from './components/KemenagLogo';
 import { 
@@ -22,7 +20,6 @@ import { motion, AnimatePresence } from 'motion/react';
 export default function App() {
   const [activeMenu, setActiveMenu] = useState<ActiveMenu>('input');
   const [asnList, setAsnList] = useState<ASNRecord[]>([]);
-  const [selectedNip, setSelectedNip] = useState<string>('');
   const [preselectedInputNip, setPreselectedInputNip] = useState<string>('');
   
   // Database Webhook & Sync state
@@ -72,13 +69,6 @@ export default function App() {
       const res = await fetchSpreadsheetData();
       setAsnList(res.data);
       setSyncStatus(res.status);
-
-      // Only set selected NIP if an actual filled ASN is found, otherwise keep empty
-      // so that Menu 2 doesn't display a random person's name when not filled yet
-      const firstFilled = res.data.find((a) => a.status === 'Sudah' && a.totalIP > 0);
-      if (firstFilled && !selectedNip) {
-        setSelectedNip(firstFilled.nip);
-      }
     } catch (err: any) {
       console.error('Error loading data:', err);
     } finally {
@@ -111,12 +101,11 @@ export default function App() {
 
     const res = await submitData(record, file, linkBukti, onProgress);
     setAsnList(res.updatedData);
-    setSelectedNip(record.nip);
     showToast(res.message, res.success ? 'success' : 'error');
     return res.success;
   };
 
-  // Delete ASN IP record (Admin only, triggered from Menu 3)
+  // Delete ASN IP record (Admin only, triggered from Rekapitulasi Pengisian)
   const handleDeleteRecord = async (record: ASNRecord): Promise<boolean> => {
     if (!isAdmin) {
       showToast('Hanya Admin yang dapat menghapus data.', 'error');
@@ -124,20 +113,13 @@ export default function App() {
     }
     const res = await deleteIPASNRecord(record);
     setAsnList(res.updatedData);
-    if (selectedNip === record.nip) {
-      const nextFilled = res.updatedData.find((a) => a.status === 'Sudah' && a.totalIP > 0);
-      setSelectedNip(nextFilled ? nextFilled.nip : '');
-    }
     showToast(res.message, res.success ? 'success' : 'error');
     return res.success;
   };
 
-  // Navigate to Dashboard with specific ASN
-  const handleNavigateToDashboard = (nip: string) => {
-    if (nip) {
-      setSelectedNip(nip);
-    }
-    setActiveMenu('dashboard');
+  // Navigate to Rekapitulasi Pengisian
+  const handleNavigateToRekap = () => {
+    setActiveMenu('rekap');
   };
 
   // Navigate to Input with specific ASN (from Rekap Belum or Daftar)
@@ -157,9 +139,6 @@ export default function App() {
       }
       return [foundRecord, ...prev];
     });
-    if (foundRecord.status === 'Sudah' && foundRecord.totalIP > 0) {
-      setSelectedNip(foundRecord.nip);
-    }
   };
 
   const totalSudah = asnList.filter((a) => a.status === 'Sudah' && a.totalIP > 0).length;
@@ -224,7 +203,7 @@ export default function App() {
               <Menu1InputUpdate
                 asnList={asnList}
                 onSaveRecord={handleSaveRecord}
-                onNavigateToDashboard={handleNavigateToDashboard}
+                onNavigateToRekap={handleNavigateToRekap}
                 onRecordFound={handleRecordFound}
                 preselectedNip={preselectedInputNip}
                 isAdmin={isAdmin}
@@ -233,32 +212,14 @@ export default function App() {
               />
             )}
 
-            {activeMenu === 'dashboard' && (
-              <Menu2Dashboard
+            {activeMenu === 'rekap' && (
+              <RekapitulasiPengisian
                 asnList={asnList}
-                selectedNip={selectedNip}
-                onSelectNip={setSelectedNip}
-                onNavigateToInput={handleNavigateToInput}
-                isAdmin={isAdmin}
-              />
-            )}
-
-            {activeMenu === 'daftar' && (
-              <Menu3Daftar
-                asnList={asnList}
-                onViewInDashboard={handleNavigateToDashboard}
                 onEditInInput={handleNavigateToInput}
                 onDeleteRecord={handleDeleteRecord}
                 isAdmin={isAdmin}
                 onAdminLogin={handleAdminLogin}
                 onAdminLogout={handleAdminLogout}
-              />
-            )}
-
-            {activeMenu === 'rekap' && (
-              <Menu4RekapBelum
-                asnList={asnList}
-                onNavigateToInputWithNip={handleNavigateToInput}
               />
             )}
           </motion.div>
@@ -287,7 +248,7 @@ export default function App() {
               Webhook Aktif ({SHEET_NAME}) <ExternalLink className="w-3 h-3" />
             </button>
             <span>•</span>
-            <span className="font-semibold text-slate-600">Tahun Anggaran 2026</span>
+            <span className="font-semibold text-slate-600">Tahun 2026</span>
           </div>
         </div>
       </footer>

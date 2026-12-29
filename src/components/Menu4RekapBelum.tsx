@@ -22,15 +22,21 @@ import {
 interface Menu4RekapBelumProps {
   asnList: ASNRecord[];
   onNavigateToInputWithNip: (nip: string) => void;
+  embedded?: boolean;
+  externalTab?: 'rekap' | 'belum';
 }
 
 export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
   asnList,
   onNavigateToInputWithNip,
+  embedded = false,
+  externalTab,
 }) => {
   const [selectedUnitFilter, setSelectedUnitFilter] = useState('Semua');
   const [searchBelum, setSearchBelum] = useState('');
   const [copiedNip, setCopiedNip] = useState<string | null>(null);
+  const [internalTab, setInternalTab] = useState<'rekap' | 'belum'>('rekap');
+  const activeTab = externalTab ?? internalTab;
 
   // Pilihan tampilan Bagian B: 25, 50, 100, dan Semua
   const [pageSize, setPageSize] = useState<number | 'all'>(25);
@@ -136,27 +142,98 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12 animate-in fade-in duration-300">
-      {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-[28px] border border-white/80 bg-gradient-to-r from-emerald-900 via-[#006640] to-[#024B30] p-6 sm:p-8 text-white shadow-xl shadow-emerald-950/20">
-        <div className="absolute -left-10 -bottom-10 w-64 h-64 bg-[#D4AF37]/20 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="relative z-10 max-w-3xl">
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-amber-300/30 text-amber-200 text-xs font-semibold mb-3">
-            <Users className="w-3.5 h-3.5 text-amber-300" />
-            <span>Rekapitulasi Partisipasi Satuan Kerja</span>
+      {!embedded && (
+        <>
+          {/* Header Banner */}
+          <div className="relative overflow-hidden rounded-[28px] border border-white/80 bg-gradient-to-r from-emerald-900 via-[#006640] to-[#024B30] p-6 sm:p-8 text-white shadow-xl shadow-emerald-950/20">
+            <div className="absolute -left-10 -bottom-10 w-64 h-64 bg-[#D4AF37]/20 rounded-full blur-3xl pointer-events-none"></div>
+            <div className="relative z-10 max-w-3xl">
+              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-amber-300/30 text-amber-200 text-xs font-semibold mb-3">
+                <Users className="w-3.5 h-3.5 text-amber-300" />
+                <span>Rekapitulasi Partisipasi Satuan Kerja</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                Rekap Unit Kerja & Daftar Belum Mengisi
+              </h2>
+              <p className="mt-2 text-sm text-emerald-100/90 leading-relaxed">
+                Pantau progres penyelesaian pengukuran IP ASN per satuan kerja. Telusuri daftar pegawai yang belum mengisi dalam bentuk tabel lengkap dengan fitur pencarian dan paginasi.
+              </p>
+            </div>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            Rekap Unit Kerja & Daftar Belum Mengisi
-          </h2>
-          <p className="mt-2 text-sm text-emerald-100/90 leading-relaxed">
-            Pantau progres penyelesaian pengukuran IP ASN per satuan kerja. Telusuri daftar pegawai yang belum mengisi dalam bentuk tabel lengkap dengan fitur pencarian dan paginasi.
-          </p>
-        </div>
-      </div>
+
+          {/* Horizontal Tabs: Bagian A & Bagian B */}
+          <div
+            role="tablist"
+            aria-label="Navigasi Rekap Unit Kerja dan Daftar Belum Mengisi"
+            className="glass-card rounded-2xl p-1.5 border border-white/80 shadow-md flex items-center gap-1.5 overflow-x-auto"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'rekap'}
+              onClick={() => setInternalTab('rekap')}
+              className={`flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
+                activeTab === 'rekap'
+                  ? 'bg-gradient-to-r from-[#006640] to-[#014d31] text-white shadow-md shadow-emerald-950/20 ring-1 ring-amber-300/40'
+                  : 'text-slate-600 hover:text-emerald-900 hover:bg-emerald-500/10'
+              }`}
+            >
+              <Building
+                className={`w-4 h-4 shrink-0 ${
+                  activeTab === 'rekap' ? 'text-amber-300' : 'text-slate-500'
+                }`}
+              />
+              <span>Bagian A: Rekap Unit Kerja</span>
+              <span
+                className={`text-[11px] px-2 py-0.5 rounded-full font-bold font-mono ${
+                  activeTab === 'rekap'
+                    ? 'bg-amber-400 text-emerald-950'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                {rekapPerUnit.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'belum'}
+              onClick={() => setInternalTab('belum')}
+              className={`flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
+                activeTab === 'belum'
+                  ? 'bg-gradient-to-r from-[#006640] to-[#014d31] text-white shadow-md shadow-emerald-950/20 ring-1 ring-amber-300/40'
+                  : 'text-slate-600 hover:text-emerald-900 hover:bg-emerald-500/10'
+              }`}
+            >
+              <Clock
+                className={`w-4 h-4 shrink-0 ${
+                  activeTab === 'belum' ? 'text-amber-300' : 'text-slate-500'
+                }`}
+              />
+              <span>Bagian B: Daftar Belum Mengisi</span>
+              <span
+                className={`text-[11px] px-2 py-0.5 rounded-full font-bold font-mono ${
+                  activeTab === 'belum'
+                    ? 'bg-amber-400 text-emerald-950'
+                    : 'bg-rose-100 text-rose-800'
+                }`}
+              >
+                {totalBelumAll}
+              </span>
+            </button>
+          </div>
+        </>
+      )}
 
       {/* ========================================================= */}
       {/* BAGIAN A: TABEL REKAP JUMLAH PEGAWAI PER UNIT KERJA       */}
       {/* ========================================================= */}
-      <div className="glass-card rounded-[24px] p-6 sm:p-7 shadow-xl border border-white/80 space-y-4">
+      {activeTab === 'rekap' && (
+      <div
+        role="tabpanel"
+        className="glass-card rounded-[24px] p-6 sm:p-7 shadow-xl border border-white/80 space-y-4 animate-in fade-in duration-200"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
           <div>
             <div className="flex items-center space-x-2">
@@ -164,7 +241,7 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
                 <Building className="w-4 h-4" />
               </span>
               <h3 className="text-lg font-black text-slate-900">
-                Bagian A: Rekapitulasi ASN per Unit Kerja
+                Rekapitulasi Pengisian IP ASN per Unit Kerja
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -192,7 +269,7 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
                 <th className="py-3 px-4 text-center">Total Pegawai</th>
                 <th className="py-3 px-4 text-center">Sudah Mengisi</th>
                 <th className="py-3 px-4 text-center">Belum Mengisi</th>
-                <th className="py-3 px-4 text-center w-48">Progres Capaian</th>
+                <th className="py-3 px-4 text-center w-36">Progres Capaian</th>
                 <th className="py-3 px-4 text-right">Rata-rata IP</th>
               </tr>
             </thead>
@@ -202,45 +279,41 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
                   key={item.unitKerja}
                   className="hover:bg-emerald-50/50 transition-colors"
                 >
-                  <td className="py-3 px-4 text-center font-bold text-slate-500 font-mono">
+                  <td className="py-3 px-4 text-center font-bold text-slate-500 font-mono text-sm sm:text-base">
                     {index + 1}
                   </td>
                   <td className="py-3 px-4 font-bold text-slate-900">
                     {item.unitKerja}
                   </td>
-                  <td className="py-3 px-4 text-center font-mono font-bold text-slate-800">
+                  <td className="py-3 px-4 text-center font-mono font-bold text-slate-800 text-base sm:text-lg">
                     {item.total}
                   </td>
-                  <td className="py-3 px-4 text-center font-mono font-bold text-emerald-700">
-                    <span className="bg-emerald-100 px-2.5 py-0.5 rounded-md">
+                  <td className="py-3 px-4 text-center font-mono font-bold text-emerald-700 text-base sm:text-lg">
+                    <span className="bg-emerald-100 px-3 py-0.5 rounded-md">
                       {item.sudah}
                     </span>
                   </td>
-                  <td className="py-3 px-4 text-center font-mono font-bold text-rose-700">
-                    <span className="bg-rose-100 px-2.5 py-0.5 rounded-md">
+                  <td className="py-3 px-4 text-center font-mono font-bold text-rose-700 text-base sm:text-lg">
+                    <span className="bg-rose-100 px-3 py-0.5 rounded-md">
                       {item.belum}
                     </span>
                   </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center space-x-2">
-                      <div className="flex-1 bg-slate-200 h-2 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            item.persentase >= 80
-                              ? 'bg-emerald-600'
-                              : item.persentase >= 50
-                              ? 'bg-amber-500'
-                              : 'bg-rose-500'
-                          }`}
-                          style={{ width: `${item.persentase}%` }}
-                        ></div>
-                      </div>
-                      <span className="font-mono text-xs font-bold text-slate-700 w-10 text-right">
-                        {item.persentase}%
-                      </span>
-                    </div>
+                  <td className="py-3 px-4 text-center">
+                    <span
+                      className={`font-mono text-base sm:text-lg font-extrabold ${
+                        item.persentase >= 80
+                          ? 'text-emerald-700'
+                          : item.persentase >= 50
+                          ? 'text-amber-600'
+                          : item.persentase > 0
+                          ? 'text-rose-600'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {item.persentase}%
+                    </span>
                   </td>
-                  <td className="py-3 px-4 text-right font-mono font-bold text-[#006640]">
+                  <td className="py-3 px-4 text-right font-mono font-bold text-[#006640] text-base sm:text-lg">
                     {item.rataRataIP > 0 ? item.rataRataIP : '-'}
                   </td>
                 </tr>
@@ -248,33 +321,23 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
             </tbody>
             <tfoot>
               <tr className="bg-gradient-to-r from-emerald-100 via-amber-50 to-emerald-100 font-extrabold text-slate-900 text-xs sm:text-sm border-t-2 border-emerald-700">
-                <td className="py-3.5 px-4 text-center">Σ</td>
+                <td className="py-3.5 px-4 text-center text-base">Σ</td>
                 <td className="py-3.5 px-4 font-black">
                   TOTAL KANKEMENAG KAB. GUNUNGKIDUL
                 </td>
-                <td className="py-3.5 px-4 text-center font-mono text-base font-black">
+                <td className="py-3.5 px-4 text-center font-mono text-lg sm:text-xl font-black">
                   {totalPegawaiAll}
                 </td>
-                <td className="py-3.5 px-4 text-center font-mono text-base font-black text-emerald-800">
+                <td className="py-3.5 px-4 text-center font-mono text-lg sm:text-xl font-black text-emerald-800">
                   {totalSudahAll}
                 </td>
-                <td className="py-3.5 px-4 text-center font-mono text-base font-black text-rose-800">
+                <td className="py-3.5 px-4 text-center font-mono text-lg sm:text-xl font-black text-rose-800">
                   {totalBelumAll}
                 </td>
-                <td className="py-3.5 px-4">
-                  <div className="flex items-center space-x-2">
-                    <div className="flex-1 bg-slate-300 h-2.5 rounded-full overflow-hidden">
-                      <div
-                        className="bg-gradient-to-r from-[#D4AF37] to-[#006640] h-full rounded-full"
-                        style={{ width: `${persentaseAll}%` }}
-                      ></div>
-                    </div>
-                    <span className="font-mono text-xs font-black text-emerald-950 w-10 text-right">
-                      {persentaseAll}%
-                    </span>
-                  </div>
+                <td className="py-3.5 px-4 text-center font-mono text-lg sm:text-xl font-black text-emerald-950">
+                  {persentaseAll}%
                 </td>
-                <td className="py-3.5 px-4 text-right font-mono text-base font-black text-[#006640]">
+                <td className="py-3.5 px-4 text-right font-mono text-lg sm:text-xl font-black text-[#006640]">
                   {(
                     asnList
                       .filter((a) => a.status === 'Sudah')
@@ -286,11 +349,16 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
           </table>
         </div>
       </div>
+      )}
 
       {/* ========================================================================= */}
       {/* BAGIAN B: TABEL DAFTAR PEGAWAI BELUM MENGISI (DENGAN CARI, SCROLL & LIMIT) */}
       {/* ========================================================================= */}
-      <div className="glass-card rounded-[24px] p-6 sm:p-7 shadow-xl border border-white/80 space-y-4">
+      {activeTab === 'belum' && (
+      <div
+        role="tabpanel"
+        className="glass-card rounded-[24px] p-6 sm:p-7 shadow-xl border border-white/80 space-y-4 animate-in fade-in duration-200"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/70">
           <div>
             <div className="flex items-center space-x-2">
@@ -298,7 +366,7 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
                 <Clock className="w-4 h-4 text-[#D4AF37]" />
               </span>
               <h3 className="text-lg font-black text-slate-900">
-                Bagian B: Tabel Daftar Pegawai Belum Mengisi
+                Pegawai <span className="text-rose-600">belum</span> melakukan Pengisian IP ASN
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -540,6 +608,7 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

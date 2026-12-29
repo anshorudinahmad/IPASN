@@ -42,7 +42,7 @@ interface Menu1InputUpdateProps {
     linkBukti?: string,
     onProgress?: (msg: string) => void
   ) => Promise<boolean>;
-  onNavigateToDashboard: (nip: string) => void;
+  onNavigateToRekap: () => void;
   onRecordFound?: (record: ASNRecord) => void;
   preselectedNip?: string;
   isAdmin: boolean;
@@ -53,7 +53,7 @@ interface Menu1InputUpdateProps {
 export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
   asnList,
   onSaveRecord,
-  onNavigateToDashboard,
+  onNavigateToRekap,
   onRecordFound,
   preselectedNip,
   isAdmin,
@@ -335,8 +335,8 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
     setShowConfirmModal(false);
 
     if (ok) {
-      // Langsung arahkan ke Menu 2 (Dashboard) setelah submit/update sukses
-      onNavigateToDashboard(recordToSave.nip);
+      // Langsung arahkan ke Rekapitulasi Pengisian setelah submit/update sukses
+      onNavigateToRekap();
     }
   };
 
@@ -344,7 +344,6 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
     <div className="max-w-6xl mx-auto space-y-6 pb-12 animate-in fade-in duration-300">
       {/* 1. HERO BANNER & 3-STAGE PROGRESS */}
       <HeroBanner
-        onGoToDashboard={() => onNavigateToDashboard(searchedRecord?.nip || '')}
         currentStep={currentStep}
         onSelectStep={handleSelectStep}
         hasSearchedASN={!!searchedRecord}
@@ -372,7 +371,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                     style={{ fontSize: '18px' }}
                     className="font-extrabold text-slate-900"
                   >
-                    Tahap 1: Pencarian Data ASN
+                    Tahap 1: Silakan Isikan NIP ASN
                   </h3>
                   <p className="text-xs text-slate-500">
                     Masukkan 18 digit NIP pegawai untuk memeriksa status pengisian
@@ -502,60 +501,6 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
               </div>
             </div>
 
-            {/* Right Status Badge */}
-            <div className="flex md:flex-col items-center md:items-end justify-between border-t md:border-t-0 pt-3 md:pt-0 border-slate-200">
-              <div className="text-left md:text-right">
-                <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                  Status Isian
-                </div>
-                <div
-                  className={`text-base font-extrabold ${
-                    isSearchedFilled ? 'text-emerald-800' : 'text-amber-800'
-                  }`}
-                >
-                  {isSearchedFilled
-                    ? `Skor Terakhir: ${searchedRecord.totalIP} Poin`
-                    : 'Silakan Lengkapi Nilai'}
-                </div>
-              </div>
-              {isLockedForUser ? (
-                <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
-                  <Lock className="w-3 h-3" />
-                  <span>Data Terkunci • Hanya Admin</span>
-                </div>
-              ) : isSearchedFilled && isAdmin ? (
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-bold">
-                    <ShieldCheck className="w-3 h-3" />
-                    Admin Aktif
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentStep(3)}
-                    className="flex items-center space-x-1 text-xs font-bold text-[#006640] hover:text-emerald-800 underline cursor-pointer"
-                  >
-                    <span>Ganti Nilai & Bukti</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onAdminLogout}
-                    className="text-[11px] font-semibold text-slate-500 hover:text-rose-700 underline cursor-pointer"
-                  >
-                    Kunci
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(3)}
-                  className="mt-1 flex items-center space-x-1 text-xs font-bold text-[#006640] hover:text-emerald-800 underline cursor-pointer"
-                >
-                  <span>Mulai Pengisian</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
           </div>
 
           {/* Rincian Verifikasi Nilai Server Bila Sudah Mengisi */}
@@ -625,11 +570,11 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => onNavigateToDashboard(searchedRecord.nip)}
+              onClick={onNavigateToRekap}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#006640] to-[#014d31] hover:from-[#005233] hover:to-[#013b26] text-white text-xs font-bold shadow-md shadow-emerald-950/15 transition-all cursor-pointer"
             >
               <BarChart3 className="w-3.5 h-3.5 text-amber-300" />
-              <span>Lihat di Dashboard</span>
+              <span>Lihat Rekapitulasi</span>
             </button>
             <button
               type="button"
@@ -656,7 +601,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                 <Sparkles className="w-5 h-5 text-amber-500" />
               </h3>
               <p className="text-xs text-slate-500">
-                Lengkapi 4 parameter penilaian dan lampirkan bukti screenshot SIASN BKN
+                Lengkapi 4 parameter penilaian berdasarkan data pada aplikasi MyASN &gt; Layanan ASN &gt; Indeks Profesionalitas ASN
               </p>
             </div>
 
@@ -953,17 +898,17 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               {/* Unggah File Gambar Screenshot SIASN (FileReader -> Base64) */}
-              <div className="lg:col-span-7 flex flex-col space-y-2">
+              <div className="lg:col-span-4 flex flex-col space-y-2">
                 <label className="block text-xs font-bold text-slate-800 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <ImageIcon className="w-3.5 h-3.5 text-amber-700" />
-                    Unggah Berkas Gambar Screenshot SIASN
+                    Unggah Berkas Screenshot SIASN
                   </span>
-                  <span className="text-[11px] text-slate-500 font-normal">PNG, JPG, JPEG</span>
+                  <span className="text-[11px] text-slate-500 font-normal">PNG, JPG</span>
                 </label>
 
                 {!selectedFile ? (
-                  <label className="flex-1 flex flex-col items-center justify-center p-6 rounded-2xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-white/80 hover:bg-emerald-50/40 transition-all cursor-pointer group min-h-[180px]">
+                  <label className="flex-1 flex flex-col items-center justify-center p-5 rounded-2xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-white/80 hover:bg-emerald-50/40 transition-all cursor-pointer group min-h-[180px]">
                     <div className="p-2.5 rounded-xl bg-emerald-100 text-[#006640] group-hover:scale-110 transition-transform mb-2">
                       <Upload className="w-5 h-5" />
                     </div>
@@ -1016,7 +961,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
               </div>
 
               {/* Contoh Bukti Dukung yang Diunggah */}
-              <div className="lg:col-span-5 flex flex-col space-y-2">
+              <div className="lg:col-span-8 flex flex-col space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-800 flex items-center gap-1.5">
                     <Eye className="w-3.5 h-3.5 text-sky-600" />
@@ -1035,17 +980,17 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowExampleLightbox(true)}
-                  className="flex-1 group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xs hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer text-left"
+                  className="flex-1 group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer text-left"
                   title="Klik untuk memperbesar contoh bukti dukung"
                 >
                   <div className="relative overflow-hidden rounded-xl bg-slate-50 border border-slate-100">
                     <img
                       src="/assets/aistudio/ipasn_contohj_1efb4e49.jpg"
                       alt="Contoh bukti dukung screenshot Indeks Profesionalitas ASN dari MyASN / SIASN BKN"
-                      className="w-full h-40 object-cover object-top group-hover:scale-[1.02] transition-transform duration-200"
+                      className="w-full h-auto max-h-[420px] object-contain group-hover:scale-[1.01] transition-transform duration-200"
                     />
-                    <div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/20 transition-colors flex items-center justify-center">
-                      <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 text-slate-900 text-xs font-bold shadow-lg">
+                    <div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/15 transition-colors flex items-center justify-center">
+                      <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/95 text-slate-900 text-xs font-bold shadow-lg">
                         <ZoomIn className="w-3.5 h-3.5 text-[#006640]" />
                         Lihat Ukuran Penuh
                       </span>

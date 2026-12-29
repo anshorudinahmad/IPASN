@@ -31,22 +31,22 @@ import {
 
 interface Menu3DaftarProps {
   asnList: ASNRecord[];
-  onViewInDashboard: (nip: string) => void;
   onEditInInput: (nip: string) => void;
   onDeleteRecord: (record: ASNRecord) => Promise<boolean>;
   isAdmin: boolean;
   onAdminLogin: (password: string) => boolean;
   onAdminLogout: () => void;
+  embedded?: boolean;
 }
 
 export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
   asnList,
-  onViewInDashboard,
   onEditInInput,
   onDeleteRecord,
   isAdmin,
   onAdminLogin,
   onAdminLogout,
+  embedded = false,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedUnit, setSelectedUnit] = useState('Semua');
@@ -248,45 +248,44 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-12 animate-in fade-in duration-300">
-      {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-[28px] border border-white/80 bg-gradient-to-r from-emerald-900 via-[#006640] to-[#024B30] p-6 sm:p-8 text-white shadow-xl shadow-emerald-950/20">
-        <div className="absolute -right-8 -top-8 w-60 h-60 bg-[#D4AF37]/25 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Header Banner or Compact Embedded Toolbar */}
+      {embedded ? (
+        <div className="glass-card rounded-2xl p-4 sm:p-5 border border-white/80 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-amber-300/30 text-amber-200 text-xs font-semibold mb-3">
-              <ClipboardList className="w-3.5 h-3.5 text-amber-300" />
-              <span>Rekapitulasi Data ASN Terverifikasi 2026</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              Daftar Pegawai (Sudah Mengisi)
-            </h2>
-            <p className="mt-1 text-sm text-emerald-100/90 max-w-2xl leading-relaxed">
-              Daftar lengkap pegawai Kantor Kementerian Agama Kabupaten Gunungkidul yang telah melengkapi pengisian 4 instrumen Indeks Profesionalitas ASN.
+            <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+              <span className="p-1.5 rounded-lg bg-emerald-100 text-[#006640]">
+                <ClipboardList className="w-4 h-4" />
+              </span>
+              <span>
+                Pegawai <span className="text-emerald-700">sudah</span> melakukan Pengisian IP ASN
+              </span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Data pegawai yang telah melengkapi pengisian 4 instrumen Indeks Profesionalitas ASN
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleExportCSV}
-              className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/20 backdrop-blur-md transition-all shadow-xs cursor-pointer"
+              className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-semibold text-xs border border-emerald-200 transition-all cursor-pointer"
             >
-              <Download className="w-4 h-4 text-amber-300" />
+              <Download className="w-3.5 h-3.5 text-[#006640]" />
               <span>Ekspor CSV</span>
             </button>
             <button
               onClick={() => window.print()}
-              className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-bold text-xs shadow-md transition-all cursor-pointer"
+              className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-bold text-xs shadow-xs transition-all cursor-pointer"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
               <span>Cetak Rekap</span>
             </button>
             {isAdmin ? (
               <button
                 onClick={handleAdminLogout}
                 title="Kunci kembali akses admin"
-                className="flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-950 text-amber-200 font-bold text-xs border border-amber-300/40 backdrop-blur-md transition-all cursor-pointer"
+                className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-amber-200 font-bold text-xs border border-amber-400/40 transition-all cursor-pointer"
               >
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Admin Aktif</span>
                 <X className="w-3.5 h-3.5 ml-0.5 text-amber-200/80" />
               </button>
@@ -299,15 +298,75 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
                   setShowAdminModal(true);
                 }}
                 title="Masuk sebagai Admin untuk mengedit atau menghapus data"
-                className="flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/20 backdrop-blur-md transition-all cursor-pointer"
+                className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-200 transition-all cursor-pointer"
               >
-                <Lock className="w-3.5 h-3.5 text-amber-300" />
+                <Lock className="w-3.5 h-3.5 text-slate-500" />
                 <span>Admin</span>
               </button>
             )}
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="relative overflow-hidden rounded-[28px] border border-white/80 bg-gradient-to-r from-emerald-900 via-[#006640] to-[#024B30] p-6 sm:p-8 text-white shadow-xl shadow-emerald-950/20">
+          <div className="absolute -right-8 -top-8 w-60 h-60 bg-[#D4AF37]/25 rounded-full blur-3xl pointer-events-none"></div>
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-amber-300/30 text-amber-200 text-xs font-semibold mb-3">
+                <ClipboardList className="w-3.5 h-3.5 text-amber-300" />
+                <span>Rekapitulasi Data ASN Terverifikasi 2026</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                Pegawai <span className="text-emerald-300">sudah</span> melakukan Pengisian IP ASN
+              </h2>
+              <p className="mt-1 text-sm text-emerald-100/90 max-w-2xl leading-relaxed">
+                Daftar lengkap pegawai Kantor Kementerian Agama Kabupaten Gunungkidul yang telah melengkapi pengisian 4 instrumen Indeks Profesionalitas ASN.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={handleExportCSV}
+                className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/20 backdrop-blur-md transition-all shadow-xs cursor-pointer"
+              >
+                <Download className="w-4 h-4 text-amber-300" />
+                <span>Ekspor CSV</span>
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-bold text-xs shadow-md transition-all cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Cetak Rekap</span>
+              </button>
+              {isAdmin ? (
+                <button
+                  onClick={handleAdminLogout}
+                  title="Kunci kembali akses admin"
+                  className="flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-950 text-amber-200 font-bold text-xs border border-amber-300/40 backdrop-blur-md transition-all cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Admin Aktif</span>
+                  <X className="w-3.5 h-3.5 ml-0.5 text-amber-200/80" />
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setAdminPassword('');
+                    setAdminError('');
+                    setShowPassword(false);
+                    setShowAdminModal(true);
+                  }}
+                  title="Masuk sebagai Admin untuk mengedit atau menghapus data"
+                  className="flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/20 backdrop-blur-md transition-all cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Admin</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Summary KPI Badges (Redesigned Luxury Apple/Fintech) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -585,13 +644,6 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
                               <ExternalLink className="w-4 h-4" />
                             </a>
                           )}
-                          <button
-                            onClick={() => onViewInDashboard(record.nip)}
-                            title="Tampilkan di Dashboard Visual 3D"
-                            className="p-1.5 text-emerald-700 hover:text-white hover:bg-[#006640] rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
                           {isAdmin && (
                             <>
                               <button

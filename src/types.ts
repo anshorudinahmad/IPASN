@@ -33,7 +33,7 @@ export interface UnitKerjaRekap {
   rataRataIP: number;
 }
 
-export type ActiveMenu = 'input' | 'dashboard' | 'daftar' | 'rekap';
+export type ActiveMenu = 'input' | 'rekap';
 
 export interface FormIPASN {
   nip: string;

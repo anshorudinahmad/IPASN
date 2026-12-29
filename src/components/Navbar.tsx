@@ -3,11 +3,8 @@ import { ActiveMenu } from '../types';
 import { KemenagLogo } from './KemenagLogo';
 import { 
   FileEdit, 
-  BarChart3, 
   ClipboardList, 
-  Users, 
   RefreshCw, 
-  Zap, 
   Building2,
   Settings
 } from 'lucide-react';
@@ -36,26 +33,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navItems: { id: ActiveMenu; label: string; icon: React.ReactNode; badge?: string }[] = [
     {
       id: 'input',
-      label: 'Beranda (Input & Update)',
+      label: 'Pengisian IP ASN',
       icon: <FileEdit className="w-4 h-4" />,
     },
     {
-      id: 'dashboard',
-      label: 'Dashboard Visual 3D',
-      icon: <BarChart3 className="w-4 h-4" />,
-      badge: 'WebGL',
-    },
-    {
-      id: 'daftar',
-      label: 'Daftar IP ASN (Sudah Mengisi)',
-      icon: <ClipboardList className="w-4 h-4" />,
-      badge: `${totalSudah}`,
-    },
-    {
       id: 'rekap',
-      label: 'Rekap & Belum Mengisi',
-      icon: <Users className="w-4 h-4" />,
-      badge: `${Math.max(0, totalASN - totalSudah)}`,
+      label: 'Rekapitulasi Pengisian',
+      icon: <ClipboardList className="w-4 h-4" />,
+      badge: `${totalSudah}/${totalASN}`,
     },
   ];
 
@@ -89,27 +74,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Right Action: Webhook Database Status & Refresh */}
+          {/* Right Action: Refresh & Settings */}
           <div className="flex items-center space-x-2 sm:space-x-3">
-            {/* Google Sheets Webhook Status Pill */}
-            <button
-              onClick={onOpenSheetsModal}
-              title="Status Integrasi Webhook Database Google Sheets"
-              className="flex items-center space-x-2 px-3 py-1.5 text-xs font-medium rounded-xl glass-card border border-emerald-600/30 text-emerald-950 hover:border-emerald-600/60 hover:bg-emerald-50/70 transition-all shadow-xs cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-              <div className="flex items-center gap-1.5">
-                <span className="hidden sm:inline font-semibold">Webhook:</span>
-                <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  {sheetConnected ? 'Aktif' : 'Tersambung'}
-                </span>
-                <span className="hidden md:inline text-[11px] font-mono text-slate-500 bg-emerald-100/60 px-1.5 py-0.2 rounded">
-                  DATA_ASN
-                </span>
-              </div>
-            </button>
-
             {/* Sync / Refresh Button */}
             <button
               onClick={onSync}
