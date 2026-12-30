@@ -639,38 +639,31 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                 </span>
               </div>
 
-              {/* SKP Presets */}
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { label: 'Sangat Baik', val: 'Sangat Baik', score: 30 },
-                  { label: 'Baik', val: 'Baik', score: 25 },
-                  { label: 'Butuh Perbaikan', val: 'Perbaikan', score: 15 },
-                  { label: 'Kurang / Sangat Kurang', val: 'Kurang', score: 5 },
-                ].map((item) => (
-                  <button
-                    key={item.val}
-                    type="button"
-                    onClick={() => handleSKPChange(item.val, item.score)}
-                    className={`p-2.5 rounded-xl text-xs font-medium text-center transition-all cursor-pointer ${
-                      kinerja === item.score && skpPreset === item.val
-                        ? 'bg-[#006640] text-white shadow-xs font-bold ring-1 ring-amber-300'
-                        : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'
-                    }`}
-                  >
-                    <div>{item.label}</div>
-                    <div className="text-[10px] opacity-80 font-mono mt-0.5">{item.score} poin</div>
-                  </button>
-                ))}
+              {/* Direct Numeric Input */}
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="input-kinerja" className="text-xs font-semibold text-slate-600">
+                  Nilai Kinerja (0 - 30)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="input-kinerja"
+                    type="number"
+                    min="0"
+                    max="30"
+                    step="1"
+                    value={kinerja}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : Number(e.target.value);
+                      setKinerja(Math.min(30, Math.max(0, Number.isNaN(val) ? 0 : val)));
+                    }}
+                    className="w-24 glass-input px-3 py-2 rounded-xl text-right font-mono font-extrabold text-lg text-[#006640] focus:outline-hidden"
+                  />
+                  <span className="text-sm font-mono font-bold text-slate-400">/ 30</span>
+                </div>
               </div>
 
               {/* Custom Score Slider */}
-              <div className="pt-2">
-                <div className="flex justify-between items-center text-xs mb-1">
-                  <span className="text-slate-600 font-medium">Penyesuaian Nilai Kinerja</span>
-                  <span className="font-bold font-mono text-emerald-800 text-sm bg-emerald-100 px-2.5 py-0.5 rounded-lg">
-                    {kinerja} / 30
-                  </span>
-                </div>
+              <div className="pt-1">
                 <input
                   type="range"
                   min="0"
@@ -700,38 +693,31 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                 </span>
               </div>
 
-              {/* Disiplin Presets */}
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { label: 'Tidak Pernah Dijatuhi HD', val: 'Tidak Ada', score: 5 },
-                  { label: 'HD Tingkat Ringan', val: 'Ringan', score: 3 },
-                  { label: 'HD Tingkat Sedang', val: 'Sedang', score: 2 },
-                  { label: 'HD Tingkat Berat', val: 'Berat', score: 0 },
-                ].map((item) => (
-                  <button
-                    key={item.val}
-                    type="button"
-                    onClick={() => handleDisiplinChange(item.val, item.score)}
-                    className={`p-2.5 rounded-xl text-xs font-medium text-center transition-all cursor-pointer ${
-                      disiplin === item.score && disiplinPreset === item.val
-                        ? 'bg-[#006640] text-white shadow-xs font-bold ring-1 ring-amber-300'
-                        : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'
-                    }`}
-                  >
-                    <div>{item.label}</div>
-                    <div className="text-[10px] opacity-80 font-mono mt-0.5">{item.score} poin</div>
-                  </button>
-                ))}
+              {/* Direct Numeric Input */}
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="input-disiplin" className="text-xs font-semibold text-slate-600">
+                  Nilai Disiplin (0 - 5)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="input-disiplin"
+                    type="number"
+                    min="0"
+                    max="5"
+                    step="1"
+                    value={disiplin}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : Number(e.target.value);
+                      setDisiplin(Math.min(5, Math.max(0, Number.isNaN(val) ? 0 : val)));
+                    }}
+                    className="w-24 glass-input px-3 py-2 rounded-xl text-right font-mono font-extrabold text-lg text-[#006640] focus:outline-hidden"
+                  />
+                  <span className="text-sm font-mono font-bold text-slate-400">/ 5</span>
+                </div>
               </div>
 
               {/* Custom Score Slider */}
-              <div className="pt-2">
-                <div className="flex justify-between items-center text-xs mb-1">
-                  <span className="text-slate-600 font-medium">Penyesuaian Nilai Disiplin</span>
-                  <span className="font-bold font-mono text-emerald-800 text-sm bg-emerald-100 px-2.5 py-0.5 rounded-lg">
-                    {disiplin} / 5
-                  </span>
-                </div>
+              <div className="pt-1">
                 <input
                   type="range"
                   min="0"
@@ -761,44 +747,31 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                 </span>
               </div>
 
-              {/* Kompetensi Checklist */}
-              <div className="space-y-2 text-xs">
-                {[
-                  { key: 'fungsional', label: 'Diklat Fungsional / Sertifikasi Profesi', pts: 15 },
-                  { key: 'teknis', label: 'Diklat Teknis (minimal 20 JP per tahun)', pts: 15 },
-                  { key: 'struktural', label: 'Diklat Kepemimpinan (Pim II/III/IV)', pts: 15 },
-                  { key: 'workshop', label: 'Seminar / Workshop / Bimtek Mandiri', pts: 10 },
-                ].map((item) => (
-                  <label
-                    key={item.key}
-                    className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      kompetensiChecks[item.key]
-                        ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950 font-semibold'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="flex items-center space-x-2.5">
-                      <input
-                        type="checkbox"
-                        checked={kompetensiChecks[item.key]}
-                        onChange={() => handleToggleKompetensi(item.key, item.pts)}
-                        className="rounded-md text-[#006640] focus:ring-[#006640] w-4 h-4 cursor-pointer"
-                      />
-                      <span>{item.label}</span>
-                    </div>
-                    <span className="font-mono text-[11px] font-bold text-slate-500">+{item.pts}</span>
-                  </label>
-                ))}
+              {/* Direct Numeric Input */}
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="input-kompetensi" className="text-xs font-semibold text-slate-600">
+                  Nilai Kompetensi (0 - 40)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="input-kompetensi"
+                    type="number"
+                    min="0"
+                    max="40"
+                    step="1"
+                    value={kompetensi}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : Number(e.target.value);
+                      setKompetensi(Math.min(40, Math.max(0, Number.isNaN(val) ? 0 : val)));
+                    }}
+                    className="w-24 glass-input px-3 py-2 rounded-xl text-right font-mono font-extrabold text-lg text-[#006640] focus:outline-hidden"
+                  />
+                  <span className="text-sm font-mono font-bold text-slate-400">/ 40</span>
+                </div>
               </div>
 
               {/* Custom Score Slider */}
-              <div className="pt-2">
-                <div className="flex justify-between items-center text-xs mb-1">
-                  <span className="text-slate-600 font-medium">Penyesuaian Nilai Kompetensi</span>
-                  <span className="font-bold font-mono text-emerald-800 text-sm bg-emerald-100 px-2.5 py-0.5 rounded-lg">
-                    {kompetensi} / 40
-                  </span>
-                </div>
+              <div className="pt-1">
                 <input
                   type="range"
                   min="0"
@@ -828,40 +801,31 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                 </span>
               </div>
 
-              {/* Pendidikan Presets */}
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { label: 'S3 / Doktor', val: 'S3', score: 25 },
-                  { label: 'S2 / Magister', val: 'S2', score: 20 },
-                  { label: 'S1 / D-IV', val: 'S1', score: 15 },
-                  { label: 'D-III', val: 'D3', score: 10 },
-                  { label: 'D-I / D-II', val: 'D1-D2', score: 5 },
-                  { label: 'SMA / MA', val: 'SMA', score: 5 },
-                ].map((item) => (
-                  <button
-                    key={item.val}
-                    type="button"
-                    onClick={() => handlePendidikanChange(item.val, item.score)}
-                    className={`p-2 rounded-xl text-xs font-medium text-center transition-all cursor-pointer ${
-                      kualifikasi === item.score && pendidikanPreset === item.val
-                        ? 'bg-[#006640] text-white shadow-xs font-bold ring-1 ring-amber-300'
-                        : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'
-                    }`}
-                  >
-                    <div>{item.label}</div>
-                    <div className="text-[10px] opacity-80 font-mono mt-0.5">{item.score} poin</div>
-                  </button>
-                ))}
+              {/* Direct Numeric Input */}
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="input-kualifikasi" className="text-xs font-semibold text-slate-600">
+                  Nilai Kualifikasi (0 - 25)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="input-kualifikasi"
+                    type="number"
+                    min="0"
+                    max="25"
+                    step="1"
+                    value={kualifikasi}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : Number(e.target.value);
+                      setKualifikasi(Math.min(25, Math.max(0, Number.isNaN(val) ? 0 : val)));
+                    }}
+                    className="w-24 glass-input px-3 py-2 rounded-xl text-right font-mono font-extrabold text-lg text-[#006640] focus:outline-hidden"
+                  />
+                  <span className="text-sm font-mono font-bold text-slate-400">/ 25</span>
+                </div>
               </div>
 
               {/* Custom Score Slider */}
-              <div className="pt-2">
-                <div className="flex justify-between items-center text-xs mb-1">
-                  <span className="text-slate-600 font-medium">Penyesuaian Nilai Manual</span>
-                  <span className="font-bold font-mono text-emerald-800 text-sm bg-emerald-100 px-2.5 py-0.5 rounded-lg">
-                    {kualifikasi} / 25
-                  </span>
-                </div>
+              <div className="pt-1">
                 <input
                   type="range"
                   min="0"
