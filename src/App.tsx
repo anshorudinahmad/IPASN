@@ -55,7 +55,7 @@ export default function App() {
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
+    setTimeout(() => setToast(null), type === 'error' ? 6500 : 4000);
   };
 
   // 1. Initial Load: Auto connect to Google Sheets & Webhook without login

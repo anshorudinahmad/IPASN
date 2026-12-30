@@ -5,7 +5,12 @@ export const SPREADSHEET_ID = '17ltVdqxAOtSROFKI3BAv5b-fDEV20-R55aFhFcba788';
 export const MASTER_SHEET_NAME = 'Master_Pegawai';
 export const SHEET_NAME = 'DATA_ASN';
 export const DEFAULT_WEBHOOK_URL =
-  'https://script.google.com/macros/s/AKfycbyPdNgNzp5KVfy9X1-tRWmTS-9PDQU83OD3tSe6AsaOcTaDt5NFlnd_OS-S8PIN4B-V/exec';
+  'https://script.google.com/macros/s/AKfycbw8pSEuAuwCTNrhf-0K9jskoZmBeyo5JnTSVmIcE9kM-WCeQhmUsF9mxapm-AiKQBHT/exec';
+
+const DEPRECATED_WEBHOOK_URLS = new Set([
+  'https://script.google.com/macros/s/AKfycbyPdNgNzp5KVfy9X1-tRWmTS-9PDQU83OD3tSe6AsaOcTaDt5NFlnd_OS-S8PIN4B-V/exec',
+  'https://script.google.com/macros/s/AKfycbxLNXYBFVRlpZwcjd3j8qQC-fEOzg6fsoClXKx0put0X3UVStvIdX9ucCDwUpsJl71x/exec',
+]);
 
 const STORAGE_KEY = 'si_ipasn_kankemenag_gk_data';
 const SYNC_TIME_KEY = 'si_ipasn_last_sync_time';
@@ -90,7 +95,14 @@ export interface SyncStatus {
 }
 
 export const getWebhookUrl = (): string => {
-  return localStorage.getItem(WEBHOOK_KEY) || DEFAULT_WEBHOOK_URL;
+  const saved = (localStorage.getItem(WEBHOOK_KEY) || '').trim();
+  if (!saved || DEPRECATED_WEBHOOK_URLS.has(saved)) {
+    if (saved) {
+      localStorage.removeItem(WEBHOOK_KEY);
+    }
+    return DEFAULT_WEBHOOK_URL;
+  }
+  return saved;
 };
 
 export const setWebhookUrl = (url: string): void => {
@@ -289,12 +301,12 @@ export const readFileAsBase64 = (file: File): Promise<string> => {
 };
 
 /**
- * Mengompresi gambar berukuran besar (> 400KB) agar upload ke Apps Script tidak gagal / timeout
+ * Mengompresi gambar berukuran besar (> 120KB) agar upload ke Apps Script cepat dan tidak gagal / timeout
  */
 const prepareImagePayload = async (
   file: File
 ): Promise<{ base64: string; name: string; mime: string }> => {
-  const MAX_RAW_BYTES = 400 * 1024;
+  const MAX_RAW_BYTES = 120 * 1024;
   if (file.size <= MAX_RAW_BYTES) {
     const base64 = await readFileAsBase64(file);
     return { base64, name: file.name, mime: file.type || 'image/png' };
@@ -305,7 +317,7 @@ const prepareImagePayload = async (
     const img = new Image();
     img.onload = () => {
       try {
-        const MAX_DIM = 1600;
+        const MAX_DIM = 1000;
         let { width, height } = img;
         if (width > MAX_DIM || height > MAX_DIM) {
           const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
@@ -323,7 +335,7 @@ const prepareImagePayload = async (
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.78);
+        const compressed = canvas.toDataURL('image/jpeg', 0.68);
         const baseName = file.name.replace(/\.[^.]+$/, '') || 'bukti_ipasn';
         resolve({
           base64: compressed,
@@ -355,8 +367,49 @@ const scoresMatch = (
 };
 
 /**
- * Verifikasi ulang isi spreadsheet DATA_ASN setelah kirim data ke webhook.
- * Mencoba 2 kali untuk mengantisipasi jeda propagasi Google Visualization API.
+ * Cek langsung ke Apps Script (tanpa jeda cache gviz) apakah nilai NIP di DATA_ASN sudah sesuai.
+ */
+const checkRecordLiveViaWebhook = async (
+  nip: string,
+  expected: { kualifikasi: number; kompetensi: number; kinerja: number; disiplin: number }
+): Promise<{ matched: boolean; record?: ASNRecord; reachable: boolean }> => {
+  const cleanNip = normalizeNip(nip);
+  const res = await cariNIP(cleanNip);
+  if (!res.fromServer || !res.success || !res.data) {
+    return { matched: false, reachable: Boolean(res.fromServer) };
+  }
+  return {
+    matched: scoresMatch(res.data, expected),
+    record: res.data,
+    reachable: true,
+  };
+};
+
+const mergeVerifiedRecord = (list: ASNRecord[], verified: ASNRecord): ASNRecord[] => {
+  const cleanNip = normalizeNip(verified.nip);
+  const idx = list.findIndex((item) => normalizeNip(item.nip) === cleanNip);
+  const isFilled = verified.totalIP > 0;
+  if (idx >= 0) {
+    const next = [...list];
+    next[idx] = {
+      ...next[idx],
+      kualifikasi: verified.kualifikasi,
+      kompetensi: verified.kompetensi,
+      kinerja: verified.kinerja,
+      disiplin: verified.disiplin,
+      totalIP: verified.totalIP,
+      status: isFilled ? 'Sudah' : 'Belum',
+      lastUpdated: verified.lastUpdated ?? (isFilled ? next[idx].lastUpdated : undefined),
+      link_bukti: verified.link_bukti || (isFilled ? next[idx].link_bukti : ''),
+    };
+    return next;
+  }
+  return isFilled ? [verified, ...list] : list;
+};
+
+/**
+ * Verifikasi ulang isi spreadsheet DATA_ASN setelah kirim/hapus ke webhook.
+ * Mengecek langsung via Apps Script (real-time tanpa jeda cache gviz) lalu menyegarkan tabel gviz.
  */
 const verifyRecordInSheet = async (
   nip: string,
@@ -374,15 +427,31 @@ const verifyRecordInSheet = async (
       );
     }
     if (attempt > 0) {
-      await wait(1400);
+      await wait(1200);
     }
-    const fresh = await fetchSpreadsheetData();
-    if (!fresh.status.connected) {
-      return { verified: false, fresh };
+
+    const [liveCheck, fresh] = await Promise.all([
+      checkRecordLiveViaWebhook(cleanNip, expected),
+      fetchSpreadsheetData(),
+    ]);
+
+    if (liveCheck.matched && liveCheck.record) {
+      const merged = mergeVerifiedRecord(fresh.data, liveCheck.record);
+      saveLocalData(merged);
+      return {
+        verified: true,
+        fresh: {
+          data: merged,
+          status: fresh.status,
+        },
+      };
     }
-    const row = fresh.data.find((item) => normalizeNip(item.nip) === cleanNip);
-    if (scoresMatch(row, expected)) {
-      return { verified: true, fresh };
+
+    if (fresh.status.connected) {
+      const row = fresh.data.find((item) => normalizeNip(item.nip) === cleanNip);
+      if (scoresMatch(row, expected)) {
+        return { verified: true, fresh };
+      }
     }
   }
 
@@ -466,15 +535,18 @@ export const submitData = async (
 
   let webhookAccepted = false;
   let serverMessage = `Data ${record.nama} berhasil disimpan dan diperbarui di spreadsheet.`;
+  let networkErrDetail = '';
+
+  const requestBody = JSON.stringify(payload);
 
   try {
     const res = await fetch(API_URL, {
       method: 'POST',
       redirect: 'follow',
       headers: {
-        'Content-Type': 'text/plain',
+        'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: JSON.stringify(payload),
+      body: requestBody,
     });
 
     if (!res.ok) {
@@ -511,29 +583,37 @@ export const submitData = async (
       // Beberapa response GAS sukses tidak mengembalikan JSON murni; lanjut verifikasi ke sheet
       webhookAccepted = true;
     }
-  } catch (err) {
-    console.warn('POST text/plain mengalami kendala jaringan/CORS, mencoba ulang dan verifikasi sheet:', err);
-    try {
-      await fetch(API_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        redirect: 'follow',
-        headers: {
-          'Content-Type': 'text/plain',
-        },
-        body: JSON.stringify(payload),
-      });
-    } catch (backupErr) {
-      console.error('Pengiriman cadangan ke webhook juga gagal:', backupErr);
-      return {
-        success: false,
-        message: 'Tidak dapat terhubung ke server spreadsheet. Periksa koneksi internet Anda lalu coba lagi.',
-        updatedData: currentData,
-      };
+  } catch (err: any) {
+    networkErrDetail = err?.message ? String(err.message) : 'Kendala jaringan/CORS';
+    console.warn('POST text/plain mengalami kendala jaringan/CORS, memeriksa apakah data sudah masuk:', err);
+
+    // Cek dulu apakah POST pertama sebenarnya sudah masuk ke spreadsheet agar tidak dobel kirim
+    const preCheck = await checkRecordLiveViaWebhook(cleanNip, expected);
+    if (!preCheck.matched) {
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: requestBody,
+        });
+      } catch (backupErr) {
+        console.error('Pengiriman cadangan ke webhook juga gagal:', backupErr);
+        return {
+          success: false,
+          message: 'Tidak dapat terhubung ke server spreadsheet. Periksa koneksi internet Anda lalu coba lagi.',
+          updatedData: currentData,
+        };
+      }
+    } else {
+      webhookAccepted = true;
     }
   }
 
-  // Verifikasi langsung ke sheet DATA_ASN
+  // Verifikasi langsung ke sheet DATA_ASN (via Apps Script live + refresh gviz)
   const verification = await verifyRecordInSheet(cleanNip, expected, onProgressMessage);
 
   if (verification.verified) {
@@ -556,7 +636,9 @@ export const submitData = async (
       success: false,
       message: webhookAccepted
         ? 'Permintaan terkirim ke webhook, tetapi perubahan belum terlihat di spreadsheet DATA_ASN. Pastikan URL Webhook mengarah ke spreadsheet DATA_ASN yang benar.'
-        : 'Data belum terkonfirmasi masuk ke spreadsheet DATA_ASN. Silakan periksa URL Webhook atau ulangi pengisian.',
+        : `Data belum terkonfirmasi masuk ke spreadsheet DATA_ASN${
+            networkErrDetail ? ` (${networkErrDetail})` : ''
+          }. Silakan periksa URL Webhook atau ulangi pengisian.`,
       updatedData: verification.fresh.data,
     };
   }
