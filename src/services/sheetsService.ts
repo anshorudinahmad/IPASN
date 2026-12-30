@@ -68,6 +68,39 @@ const getCellNumber = (cell: any): number => {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Menyimpan sementara baris yang BARU terverifikasi langsung via Apps Script (real-time)
+// agar tidak hilang tertimpa jeda cache gviz saat membuka tab Rekapitulasi Pengisian.
+const RECENTLY_VERIFIED_TTL_MS = 2 * 60 * 1000;
+const recentlyVerifiedMap = new Map<string, { record: ASNRecord; verifiedAt: number }>();
+
+const markRecentlyVerified = (record: ASNRecord) => {
+  recentlyVerifiedMap.set(normalizeNip(record.nip), {
+    record,
+    verifiedAt: Date.now(),
+  });
+};
+
+const applyRecentlyVerified = (records: ASNRecord[]): ASNRecord[] => {
+  const now = Date.now();
+  let next = records;
+
+  recentlyVerifiedMap.forEach((entry, nip) => {
+    if (now - entry.verifiedAt > RECENTLY_VERIFIED_TTL_MS) {
+      recentlyVerifiedMap.delete(nip);
+      return;
+    }
+    const existing = next.find((item) => normalizeNip(item.nip) === nip);
+    if (scoresMatch(existing, entry.record)) {
+      // gviz sudah sinkron dengan nilai terverifikasi terbaru
+      recentlyVerifiedMap.delete(nip);
+      return;
+    }
+    next = mergeVerifiedRecord(next, entry.record);
+  });
+
+  return next;
+};
+
 const getDeletedNips = (): Set<string> => {
   try {
     const raw = localStorage.getItem(DELETED_NIPS_KEY);
@@ -141,8 +174,83 @@ export const setLastSyncTime = (time: string): void => {
   localStorage.setItem(SYNC_TIME_KEY, time);
 };
 
+const isHtmlResponse = (contentType: string | null, text: string): boolean => {
+  const ct = (contentType || '').toLowerCase();
+  if (ct.includes('text/html')) return true;
+  const trimmed = text.trimStart().toLowerCase();
+  return trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html');
+};
+
+const fetchWebhookGet = async (
+  webhookUrl: string,
+  params: Record<string, string>
+): Promise<{ ok: boolean; status: number; json?: any; text: string }> => {
+  const qs = new URLSearchParams({ ...params, _t: String(Date.now()) });
+  const proxyUrl = `/api/webhook?${new URLSearchParams({ webhookUrl, ...params, _t: String(Date.now()) }).toString()}`;
+  try {
+    const proxyRes = await fetch(proxyUrl, { method: 'GET', cache: 'no-store' });
+    const proxyText = await proxyRes.text();
+    if (proxyRes.status !== 404 && !isHtmlResponse(proxyRes.headers.get('content-type'), proxyText)) {
+      let json: any;
+      try {
+        json = JSON.parse(proxyText);
+      } catch {}
+      return { ok: proxyRes.ok, status: proxyRes.status, json, text: proxyText };
+    }
+  } catch {
+    // Fallback langsung jika backend proxy tidak tersedia
+  }
+
+  const directRes = await fetch(`${webhookUrl}?${qs.toString()}`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+  const directText = await directRes.text();
+  let json: any;
+  try {
+    json = JSON.parse(directText);
+  } catch {}
+  return { ok: directRes.ok, status: directRes.status, json, text: directText };
+};
+
+const fetchWebhookPost = async (
+  webhookUrl: string,
+  payload: unknown
+): Promise<{ ok: boolean; status: number; json?: any; text: string; viaProxy: boolean }> => {
+  try {
+    const proxyRes = await fetch('/api/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ webhookUrl, payload }),
+    });
+    const proxyText = await proxyRes.text();
+    if (proxyRes.status !== 404 && !isHtmlResponse(proxyRes.headers.get('content-type'), proxyText)) {
+      let json: any;
+      try {
+        json = JSON.parse(proxyText);
+      } catch {}
+      return { ok: proxyRes.ok, status: proxyRes.status, json, text: proxyText, viaProxy: true };
+    }
+  } catch {
+    // Fallback langsung jika backend proxy tidak tersedia
+  }
+
+  const directRes = await fetch(webhookUrl, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload),
+  });
+  const directText = await directRes.text();
+  let json: any;
+  try {
+    json = JSON.parse(directText);
+  } catch {}
+  return { ok: directRes.ok, status: directRes.status, json, text: directText, viaProxy: false };
+};
+
 /**
- * Mencari data ASN berdasarkan NIP melalui Apps Script Webhook.
+ * Mencari data ASN berdasarkan NIP melalui Apps Script Webhook (via proxy server).
  * Tidak mencampur data lokal saat server berhasil merespons agar status tetap akurat.
  */
 export const cariNIP = async (
@@ -155,14 +263,13 @@ export const cariNIP = async (
   const localFound = localList.find((item) => normalizeNip(item.nip) === cleanNip);
 
   try {
-    const targetUrl = `${API_URL}?action=cari_nip&nip=${encodeURIComponent(cleanNip)}&_t=${Date.now()}`;
-    const response = await fetch(targetUrl, {
-      method: 'GET',
-      cache: 'no-store',
+    const response = await fetchWebhookGet(API_URL, {
+      action: 'cari_nip',
+      nip: cleanNip,
     });
 
-    if (response.ok) {
-      const result = await response.json();
+    if (response.ok && response.json) {
+      const result = response.json;
       if (result) {
         // Hormati status kegagalan eksplisit dari Google Apps Script (sukses / success)
         if (result.sukses === false || result.success === false) {
@@ -436,6 +543,7 @@ const verifyRecordInSheet = async (
     ]);
 
     if (liveCheck.matched && liveCheck.record) {
+      markRecentlyVerified(liveCheck.record);
       const merged = mergeVerifiedRecord(fresh.data, liveCheck.record);
       saveLocalData(merged);
       return {
@@ -540,26 +648,21 @@ export const submitData = async (
   const requestBody = JSON.stringify(payload);
 
   try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body: requestBody,
-    });
+    const res = await fetchWebhookPost(API_URL, payload);
 
     if (!res.ok) {
       return {
         success: false,
-        message: `Gagal menyimpan ke spreadsheet (HTTP ${res.status}). Silakan coba lagi.`,
+        message:
+          res.json?.pesan ||
+          res.json?.message ||
+          `Gagal menyimpan ke spreadsheet (HTTP ${res.status}). Silakan coba lagi.`,
         updatedData: currentData,
       };
     }
 
-    const resText = await res.text();
-    try {
-      const jsonRes = JSON.parse(resText);
+    if (res.json) {
+      const jsonRes = res.json;
       if (
         jsonRes.sukses === false ||
         jsonRes.success === false ||
@@ -579,13 +682,13 @@ export const submitData = async (
         serverMessage = String(jsonRes.message || jsonRes.pesan);
       }
       webhookAccepted = true;
-    } catch {
+    } else {
       // Beberapa response GAS sukses tidak mengembalikan JSON murni; lanjut verifikasi ke sheet
       webhookAccepted = true;
     }
   } catch (err: any) {
     networkErrDetail = err?.message ? String(err.message) : 'Kendala jaringan/CORS';
-    console.warn('POST text/plain mengalami kendala jaringan/CORS, memeriksa apakah data sudah masuk:', err);
+    console.warn('POST mengalami kendala jaringan/CORS, memeriksa apakah data sudah masuk:', err);
 
     // Cek dulu apakah POST pertama sebenarnya sudah masuk ke spreadsheet agar tidak dobel kirim
     const preCheck = await checkRecordLiveViaWebhook(cleanNip, expected);
@@ -712,26 +815,21 @@ export const deleteIPASNRecord = async (
   let webhookAccepted = false;
 
   try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: {
-        'Content-Type': 'text/plain',
-      },
-      body: JSON.stringify(payload),
-    });
+    const res = await fetchWebhookPost(API_URL, payload);
 
     if (!res.ok) {
       return {
         success: false,
-        message: `Gagal menghapus data di spreadsheet (HTTP ${res.status}).`,
+        message:
+          res.json?.pesan ||
+          res.json?.message ||
+          `Gagal menghapus data di spreadsheet (HTTP ${res.status}).`,
         updatedData: currentData,
       };
     }
 
-    const resText = await res.text();
-    try {
-      const jsonRes = JSON.parse(resText);
+    if (res.json) {
+      const jsonRes = res.json;
       if (
         jsonRes.sukses === false ||
         jsonRes.success === false ||
@@ -748,7 +846,7 @@ export const deleteIPASNRecord = async (
         };
       }
       webhookAccepted = true;
-    } catch {
+    } else {
       webhookAccepted = true;
     }
   } catch {
@@ -758,7 +856,7 @@ export const deleteIPASNRecord = async (
         mode: 'no-cors',
         redirect: 'follow',
         headers: {
-          'Content-Type': 'text/plain',
+          'Content-Type': 'text/plain;charset=utf-8',
         },
         body: JSON.stringify(payload),
       });
@@ -920,16 +1018,34 @@ interface SheetGvizTable {
 }
 
 const fetchGvizSheet = async (sheetName: string): Promise<SheetGvizTable> => {
-  const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(
-    sheetName
-  )}&_t=${Date.now()}`;
+  let text = '';
+  let loadedFromProxy = false;
 
-  const res = await fetch(gvizUrl, { cache: 'no-store' });
-  if (!res.ok) {
-    throw new Error(`Gagal membaca sheet ${sheetName} (${res.status})`);
+  try {
+    const proxyUrl = `/api/sheet?id=${encodeURIComponent(SPREADSHEET_ID)}&sheet=${encodeURIComponent(
+      sheetName
+    )}&_t=${Date.now()}`;
+    const proxyRes = await fetch(proxyUrl, { cache: 'no-store' });
+    const proxyText = await proxyRes.text();
+    if (proxyRes.ok && !isHtmlResponse(proxyRes.headers.get('content-type'), proxyText)) {
+      text = proxyText;
+      loadedFromProxy = true;
+    }
+  } catch {
+    // Fallback langsung jika backend proxy tidak tersedia
   }
 
-  const text = await res.text();
+  if (!loadedFromProxy) {
+    const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(
+      sheetName
+    )}&_t=${Date.now()}`;
+    const res = await fetch(gvizUrl, { cache: 'no-store' });
+    if (!res.ok) {
+      throw new Error(`Gagal membaca sheet ${sheetName} (${res.status})`);
+    }
+    text = await res.text();
+  }
+
   const jsonStart = text.indexOf('{');
   const jsonEnd = text.lastIndexOf('}');
   if (jsonStart === -1 || jsonEnd === -1) {
@@ -1114,16 +1230,17 @@ export const fetchSpreadsheetData = async (): Promise<{
     }
 
     if (parsedRecords.length > 0) {
-      saveLocalData(parsedRecords);
+      const reconciled = applyRecentlyVerified(parsedRecords);
+      saveLocalData(reconciled);
       const now = new Date().toLocaleString('id-ID');
       setLastSyncTime(now);
       return {
-        data: parsedRecords,
+        data: reconciled,
         status: {
           connected: true,
           lastSynced: now,
           sheetFound: true,
-          rowCount: parsedRecords.length,
+          rowCount: reconciled.length,
           mode: 'webhook',
         },
       };

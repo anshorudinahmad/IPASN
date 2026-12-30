@@ -131,10 +131,9 @@ export default function App() {
     return res.success;
   };
 
-  // Navigate to Rekapitulasi Pengisian and refresh from DATA_ASN
+  // Navigate to Rekapitulasi Pengisian (data sudah terverifikasi diperbarui oleh handleSaveRecord)
   const handleNavigateToRekap = () => {
     setActiveMenu('rekap');
-    loadData();
   };
 
   // Navigate to Input with specific ASN (from Rekap Belum or Daftar)
