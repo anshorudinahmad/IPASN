@@ -73,10 +73,10 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
   const nipInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form states (4 Komponen Utama)
-  const [kualifikasi, setKualifikasi] = useState<number>(15);
-  const [kompetensi, setKompetensi] = useState<number>(30);
-  const [kinerja, setKinerja] = useState<number>(25);
-  const [disiplin, setDisiplin] = useState<number>(5);
+  const [kualifikasi, setKualifikasi] = useState<number>(0);
+  const [kompetensi, setKompetensi] = useState<number>(0);
+  const [kinerja, setKinerja] = useState<number>(0);
+  const [disiplin, setDisiplin] = useState<number>(0);
 
   // Bukti Dukung SIASN
   const [linkBukti, setLinkBukti] = useState<string>('');
@@ -84,13 +84,13 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
   const [filePreview, setFilePreview] = useState<string | null>(null);
 
   // Helpers for friendly select presets
-  const [pendidikanPreset, setPendidikanPreset] = useState<string>('S1');
-  const [skpPreset, setSkpPreset] = useState<string>('Baik');
-  const [disiplinPreset, setDisiplinPreset] = useState<string>('Tidak Ada');
+  const [pendidikanPreset, setPendidikanPreset] = useState<string>('');
+  const [skpPreset, setSkpPreset] = useState<string>('');
+  const [disiplinPreset, setDisiplinPreset] = useState<string>('');
   const [kompetensiChecks, setKompetensiChecks] = useState<{ [key: string]: boolean }>({
     struktural: false,
-    fungsional: true,
-    teknis: true,
+    fungsional: false,
+    teknis: false,
     workshop: false,
   });
 
@@ -204,11 +204,20 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
             setShowResultModal(true);
           }
         } else {
-          // Default untuk isian baru
-          setKualifikasi(15);
-          setKompetensi(30);
-          setKinerja(25);
-          setDisiplin(5);
+          // Default 0 untuk isian baru agar tidak membingungkan
+          setKualifikasi(0);
+          setKompetensi(0);
+          setKinerja(0);
+          setDisiplin(0);
+          setPendidikanPreset('');
+          setSkpPreset('');
+          setDisiplinPreset('');
+          setKompetensiChecks({
+            struktural: false,
+            fungsional: false,
+            teknis: false,
+            workshop: false,
+          });
           setLinkBukti(found.link_bukti || '');
         }
         setSelectedFile(null);
