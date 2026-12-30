@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { ConfirmationModal } from './ConfirmationModal';
 import { HeroBanner } from './HeroBanner';
-import { cariNIP } from '../services/sheetsService';
+import { cariNIP, isRecordSudah, normalizeNip } from '../services/sheetsService';
 
 interface Menu1InputUpdateProps {
   asnList: ASNRecord[];
@@ -105,8 +105,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [adminError, setAdminError] = useState('');
 
-  const isSearchedFilled =
-    !!searchedRecord && (searchedRecord.status === 'Sudah' || searchedRecord.totalIP > 0);
+  const isSearchedFilled = !!searchedRecord && isRecordSudah(searchedRecord);
   const isLockedForUser = isSearchedFilled && !isAdmin;
 
   const handleAdminSubmit = (e: React.FormEvent) => {
@@ -149,7 +148,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
    * 3. INTEGRASI API: cariNIP(nip) -> GET ?action=cari_nip&nip=123
    */
   const handleSearch = async (nipToSearch = searchNip) => {
-    const cleanNip = nipToSearch.trim();
+    const cleanNip = normalizeNip(nipToSearch);
     if (!cleanNip) {
       setSearchError('Silakan masukkan NIP pegawai terlebih dahulu.');
       setSearchedRecord(null);
@@ -162,65 +161,60 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
     setSearchError(null);
 
     try {
-      // Panggil fungsi API cariNIP
+      const sheetRow = asnList.find((item) => normalizeNip(item.nip) === cleanNip);
       const result = await cariNIP(cleanNip);
       setHasSearched(true);
 
-      if (result.success && result.data) {
-        const found = result.data;
+      let found: ASNRecord | undefined;
+      if (sheetRow && isRecordSudah(sheetRow)) {
+        // Prioritaskan data aktual dari spreadsheet DATA_ASN jika sudah terisi
+        found = sheetRow;
+      } else if (result.success && result.data) {
+        found = sheetRow
+          ? {
+              ...sheetRow,
+              ...result.data,
+              unitKerja: sheetRow.unitKerja || result.data.unitKerja,
+            }
+          : result.data;
+      } else if (sheetRow) {
+        found = sheetRow;
+      }
+
+      if (found) {
         setSearchedRecord(found);
         setSearchError(null);
         setCurrentStep(2);
 
-        // Beritahukan ke App agar daftar in-memory dan dashboard ikut terupdate seketika
-        if (onRecordFound) {
+        if (!sheetRow && onRecordFound) {
           onRecordFound(found);
         }
 
-        // Pre-fill data
-        const isAlreadyFilled = found.status === 'Sudah' || found.totalIP > 0 || (found.kualifikasi + found.kompetensi + found.kinerja + found.disiplin) > 0;
+        const isAlreadyFilled = isRecordSudah(found);
         if (isAlreadyFilled) {
-          setKualifikasi(found.kualifikasi);
-          setKompetensi(found.kompetensi);
-          setKinerja(found.kinerja);
-          setDisiplin(found.disiplin);
+          setKualifikasi(Math.min(25, Math.max(0, Number(found.kualifikasi) || 0)));
+          setKompetensi(Math.min(40, Math.max(0, Number(found.kompetensi) || 0)));
+          setKinerja(Math.min(30, Math.max(0, Number(found.kinerja) || 0)));
+          setDisiplin(Math.min(5, Math.max(0, Number(found.disiplin) || 0)));
           setLinkBukti(found.link_bukti || '');
-
-          // Sesuaikan preset pilihan UI agar serasi dengan nilai yang ada
-          if (found.kualifikasi === 25) setPendidikanPreset('S3');
-          else if (found.kualifikasi === 20) setPendidikanPreset('S2');
-          else if (found.kualifikasi === 15) setPendidikanPreset('S1');
-          else if (found.kualifikasi === 10) setPendidikanPreset('D3');
-          else if (found.kualifikasi === 5) setPendidikanPreset('SMA');
-
-          if (found.kinerja === 30) setSkpPreset('Sangat Baik');
-          else if (found.kinerja === 25) setSkpPreset('Baik');
-          else if (found.kinerja === 15) setSkpPreset('Butuh Perbaikan');
-          else if (found.kinerja === 10) setSkpPreset('Kurang');
-
-          if (found.disiplin === 5) setDisiplinPreset('Tidak Ada');
-          else if (found.disiplin === 3) setDisiplinPreset('Ringan');
-          else if (found.disiplin === 2) setDisiplinPreset('Sedang');
-          else if (found.disiplin === 1) setDisiplinPreset('Berat');
         } else {
           // Default untuk isian baru
           setKualifikasi(15);
           setKompetensi(30);
           setKinerja(25);
           setDisiplin(5);
-          setPendidikanPreset('S1');
-          setSkpPreset('Baik');
-          setDisiplinPreset('Tidak Ada');
           setLinkBukti(found.link_bukti || '');
         }
         setSelectedFile(null);
         setFilePreview(null);
       } else {
         setSearchedRecord(null);
-        setSearchError(result.message || `Pegawai dengan NIP "${cleanNip}" tidak ditemukan dalam database.`);
+        setSearchError(
+          result.message || `Pegawai dengan NIP "${cleanNip}" tidak ditemukan dalam database.`
+        );
         setCurrentStep(1);
       }
-    } catch (e) {
+    } catch {
       setSearchError('Gagal melakukan pencarian NIP, silakan periksa koneksi Anda.');
       setCurrentStep(1);
     } finally {
@@ -309,17 +303,28 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
     setIsSaving(true);
     setUploadStatusText('Mengunggah file ke server...');
 
+    const safeKualifikasi = Math.min(25, Math.max(0, Number(kualifikasi) || 0));
+    const safeKompetensi = Math.min(40, Math.max(0, Number(kompetensi) || 0));
+    const safeKinerja = Math.min(30, Math.max(0, Number(kinerja) || 0));
+    const safeDisiplin = Math.min(5, Math.max(0, Number(disiplin) || 0));
+    const safeTotal = Math.min(
+      100,
+      Math.max(0, safeKualifikasi + safeKompetensi + safeKinerja + safeDisiplin)
+    );
+
     const recordToSave: ASNRecord = {
       ...searchedRecord,
-      kualifikasi,
-      kompetensi,
-      kinerja,
-      disiplin,
-      totalIP,
-      status: 'Sudah',
-      kualifikasiDetail: `Pendidikan: ${pendidikanPreset} (${kualifikasi})`,
-      kinerjaDetail: `SKP: ${skpPreset} (${kinerja})`,
-      disiplinDetail: `Hukuman Disiplin: ${disiplinPreset} (${disiplin})`,
+      nip: normalizeNip(searchedRecord.nip),
+      kualifikasi: safeKualifikasi,
+      kompetensi: safeKompetensi,
+      kinerja: safeKinerja,
+      disiplin: safeDisiplin,
+      totalIP: safeTotal,
+      status: safeTotal > 0 ? 'Sudah' : 'Belum',
+      kualifikasiDetail: `Kualifikasi: ${safeKualifikasi}`,
+      kompetensiDetail: `Kompetensi: ${safeKompetensi}`,
+      kinerjaDetail: `Kinerja: ${safeKinerja}`,
+      disiplinDetail: `Disiplin: ${safeDisiplin}`,
       link_bukti: linkBukti.trim(),
       file_name: selectedFile ? selectedFile.name : searchedRecord.file_name,
     };
@@ -335,7 +340,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
     setShowConfirmModal(false);
 
     if (ok) {
-      // Langsung arahkan ke Rekapitulasi Pengisian setelah submit/update sukses
+      // Langsung arahkan ke Rekapitulasi Pengisian setelah penyimpanan terverifikasi di spreadsheet
       onNavigateToRekap();
     }
   };

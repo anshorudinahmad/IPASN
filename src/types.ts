@@ -63,3 +63,13 @@ export interface SubmitIPASNPayload {
   file_mime?: string;
   link_bukti?: string;
 }
+
+export interface ApiResponse<T = any> {
+  success: boolean;
+  sukses?: boolean;
+  data?: T;
+  nilaiLama?: any;
+  message?: string;
+  error?: string;
+}
+

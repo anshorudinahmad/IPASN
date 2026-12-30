@@ -9,9 +9,9 @@ import {
   fetchSpreadsheetData, 
   submitData,
   deleteIPASNRecord,
-  saveOrUpdateRecordViaWebhook, 
+  isRecordSudah,
+  normalizeNip,
   SyncStatus,
-  SPREADSHEET_ID,
   SHEET_NAME 
 } from './services/sheetsService';
 import { CheckCircle2, AlertCircle, Zap, ExternalLink } from 'lucide-react';
@@ -69,8 +69,10 @@ export default function App() {
       const res = await fetchSpreadsheetData();
       setAsnList(res.data);
       setSyncStatus(res.status);
+      return res;
     } catch (err: any) {
       console.error('Error loading data:', err);
+      return null;
     } finally {
       setIsSyncing(false);
     }
@@ -78,10 +80,18 @@ export default function App() {
 
   // Sync / Refresh button clicked
   const handleManualSync = async () => {
-    setIsSyncing(true);
     showToast('Sedang menyinkronkan data dengan Google Sheets (DATA_ASN)...');
-    await loadData();
-    showToast('Sinkronisasi data selesai!');
+    const res = await loadData();
+    if (res?.status.connected) {
+      showToast('Sinkronisasi data dari spreadsheet selesai!');
+    } else {
+      showToast(
+        res?.status.error
+          ? `Gagal menyinkronkan spreadsheet: ${res.status.error}`
+          : 'Gagal menyinkronkan data dari spreadsheet.',
+        'error'
+      );
+    }
   };
 
   // Save/Update ASN record via Webhook with file upload and link bukti
@@ -91,16 +101,18 @@ export default function App() {
     linkBukti?: string,
     onProgress?: (msg: string) => void
   ): Promise<boolean> => {
-    const existing = asnList.find((a) => a.nip === record.nip);
-    const isUpdatingExisting =
-      !!existing && (existing.status === 'Sudah' || existing.totalIP > 0);
+    const cleanNip = normalizeNip(record.nip);
+    const existing = asnList.find((a) => normalizeNip(a.nip) === cleanNip);
+    const isUpdatingExisting = !!existing && isRecordSudah(existing);
     if (isUpdatingExisting && !isAdmin) {
       showToast('Hanya Admin yang dapat mengubah atau memperbarui data yang sudah diisi.', 'error');
       return false;
     }
 
     const res = await submitData(record, file, linkBukti, onProgress);
-    setAsnList(res.updatedData);
+    if (res.updatedData.length > 0) {
+      setAsnList(res.updatedData);
+    }
     showToast(res.message, res.success ? 'success' : 'error');
     return res.success;
   };
@@ -112,14 +124,17 @@ export default function App() {
       return false;
     }
     const res = await deleteIPASNRecord(record);
-    setAsnList(res.updatedData);
+    if (res.updatedData.length > 0) {
+      setAsnList(res.updatedData);
+    }
     showToast(res.message, res.success ? 'success' : 'error');
     return res.success;
   };
 
-  // Navigate to Rekapitulasi Pengisian
+  // Navigate to Rekapitulasi Pengisian and refresh from DATA_ASN
   const handleNavigateToRekap = () => {
     setActiveMenu('rekap');
+    loadData();
   };
 
   // Navigate to Input with specific ASN (from Rekap Belum or Daftar)
@@ -128,20 +143,20 @@ export default function App() {
     setActiveMenu('input');
   };
 
-  // Callback when searching NIP discovers an existing/updated record from server
+  // Callback when searching NIP finds a record not yet in DATA_ASN state
+  // (Do not overwrite existing DATA_ASN rows with mismatched webhook responses)
   const handleRecordFound = (foundRecord: ASNRecord) => {
+    const cleanNip = normalizeNip(foundRecord.nip);
     setAsnList((prev) => {
-      const idx = prev.findIndex((a) => a.nip === foundRecord.nip);
+      const idx = prev.findIndex((a) => normalizeNip(a.nip) === cleanNip);
       if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], ...foundRecord };
-        return next;
+        return prev;
       }
       return [foundRecord, ...prev];
     });
   };
 
-  const totalSudah = asnList.filter((a) => a.status === 'Sudah' && a.totalIP > 0).length;
+  const totalSudah = asnList.filter((a) => isRecordSudah(a)).length;
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-emerald-50/50 via-amber-50/25 to-emerald-100/40 text-slate-800 font-sans selection:bg-emerald-200 selection:text-emerald-950">
@@ -179,6 +194,9 @@ export default function App() {
         setActiveMenu={(menu) => {
           setPreselectedInputNip('');
           setActiveMenu(menu);
+          if (menu === 'rekap') {
+            loadData();
+          }
         }}
         isSyncing={isSyncing}
         onSync={handleManualSync}

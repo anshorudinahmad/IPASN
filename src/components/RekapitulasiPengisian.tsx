@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { ASNRecord } from '../types';
+import { isRecordSudah } from '../services/sheetsService';
 import { Menu3Daftar } from './Menu3Daftar';
 import { Menu4RekapBelum } from './Menu4RekapBelum';
 import { ClipboardList, Building, Clock, CheckCircle2 } from 'lucide-react';
@@ -27,7 +28,7 @@ export const RekapitulasiPengisian: React.FC<RekapitulasiPengisianProps> = ({
 
   const stats = useMemo(() => {
     const totalASN = asnList.length;
-    const totalSudah = asnList.filter((a) => a.status === 'Sudah').length;
+    const totalSudah = asnList.filter((a) => isRecordSudah(a)).length;
     const totalBelum = Math.max(0, totalASN - totalSudah);
     const totalUnit = new Set(asnList.map((a) => a.unitKerja)).size;
     const persentase = totalASN > 0 ? Math.round((totalSudah / totalASN) * 100) : 0;

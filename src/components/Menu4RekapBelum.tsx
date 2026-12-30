@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ASNRecord, UnitKerjaRekap } from '../types';
+import { isRecordSudah } from '../services/sheetsService';
 import { 
   Users, 
   Clock, 
@@ -52,7 +53,7 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
         map[u] = { total: 0, sudah: 0, belum: 0, sumIP: 0 };
       }
       map[u].total += 1;
-      if (asn.status === 'Sudah') {
+      if (isRecordSudah(asn)) {
         map[u].sudah += 1;
         map[u].sumIP += asn.totalIP;
       } else {
@@ -79,13 +80,13 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
 
   // Total Macro
   const totalPegawaiAll = asnList.length;
-  const totalSudahAll = asnList.filter((a) => a.status === 'Sudah').length;
+  const totalSudahAll = asnList.filter((a) => isRecordSudah(a)).length;
   const totalBelumAll = totalPegawaiAll - totalSudahAll;
   const persentaseAll = totalPegawaiAll > 0 ? Math.round((totalSudahAll / totalPegawaiAll) * 100) : 0;
 
   // Bagian B: Pegawai yang BELUM mengisi (Full Dataset Filter)
   const fullBelumList = useMemo(() => {
-    return asnList.filter((a) => a.status === 'Belum');
+    return asnList.filter((a) => !isRecordSudah(a));
   }, [asnList]);
 
   const filteredBelumList = useMemo(() => {
@@ -340,7 +341,7 @@ export const Menu4RekapBelum: React.FC<Menu4RekapBelumProps> = ({
                 <td className="py-3.5 px-4 text-right font-mono text-lg sm:text-xl font-black text-[#006640]">
                   {(
                     asnList
-                      .filter((a) => a.status === 'Sudah')
+                      .filter((a) => isRecordSudah(a))
                       .reduce((acc, c) => acc + c.totalIP, 0) / (totalSudahAll || 1)
                   ).toFixed(1)}
                 </td>

@@ -1,7 +1,8 @@
 import { ASNRecord, SubmitIPASNPayload } from '../types';
 import { INITIAL_ASN_DATA } from './seedData';
 
-export const SPREADSHEET_ID = '1rZgCthPn6Ofx-pBvrHDC4W5DtuJM8UuioqXkfYTjKTo';
+export const SPREADSHEET_ID = '17ltVdqxAOtSROFKI3BAv5b-fDEV20-R55aFhFcba788';
+export const MASTER_SHEET_NAME = 'Master_Pegawai';
 export const SHEET_NAME = 'DATA_ASN';
 export const DEFAULT_WEBHOOK_URL =
   'https://script.google.com/macros/s/AKfycbyPdNgNzp5KVfy9X1-tRWmTS-9PDQU83OD3tSe6AsaOcTaDt5NFlnd_OS-S8PIN4B-V/exec';
@@ -11,12 +12,63 @@ const SYNC_TIME_KEY = 'si_ipasn_last_sync_time';
 const WEBHOOK_KEY = 'si_ipasn_webhook_url';
 const DELETED_NIPS_KEY = 'si_ipasn_deleted_nips';
 
+/** Normalisasi NIP agar pencocokan konsisten (hapus spasi & tanda petik awal) */
+export const normalizeNip = (raw: unknown): string => {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^'+/, '')
+    .replace(/\s+/g, '');
+};
+
+/** Status konsisten di seluruh aplikasi: dianggap Sudah jika status 'Sudah' dan totalIP > 0 */
+export const isRecordSudah = (record: Pick<ASNRecord, 'status' | 'totalIP'>): boolean => {
+  return record.status === 'Sudah' && (Number(record.totalIP) || 0) > 0;
+};
+
+const parseNumber = (raw: unknown): number => {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : 0;
+  }
+  const str = String(raw ?? '')
+    .trim()
+    .replace(',', '.');
+  if (!str) return 0;
+  const num = Number(str);
+  return Number.isFinite(num) ? num : 0;
+};
+
+const clampScore = (val: number, max: number): number => {
+  if (!Number.isFinite(val)) return 0;
+  return Math.min(max, Math.max(0, val));
+};
+
+const getCellText = (cell: any): string => {
+  if (!cell) return '';
+  if (cell.f !== undefined && cell.f !== null && String(cell.f).trim() !== '') {
+    return String(cell.f).trim();
+  }
+  if (cell.v !== undefined && cell.v !== null) {
+    return String(cell.v).trim();
+  }
+  return '';
+};
+
+const getCellNumber = (cell: any): number => {
+  if (!cell) return 0;
+  if (typeof cell.v === 'number') return Number.isFinite(cell.v) ? cell.v : 0;
+  if (cell.v !== undefined && cell.v !== null) return parseNumber(cell.v);
+  if (cell.f !== undefined && cell.f !== null) return parseNumber(cell.f);
+  return 0;
+};
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const getDeletedNips = (): Set<string> => {
   try {
     const raw = localStorage.getItem(DELETED_NIPS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return new Set(parsed);
+      if (Array.isArray(parsed)) return new Set(parsed.map((n) => normalizeNip(n)));
     }
   } catch {}
   return new Set();
@@ -78,49 +130,62 @@ export const setLastSyncTime = (time: string): void => {
 };
 
 /**
- * 3. INTEGRASI API: cariNIP(nip) -> GET ?action=cari_nip&nip=123
- * Mengambil data pegawai dari Apps Script Webhook berdasarkan NIP.
- * Mendeteksi secara akurat status pengisian (sudahIsi / nilaiLama / data),
- * dan melakukan sinkronisasi otomatis ke penyimpanan lokal.
+ * Mencari data ASN berdasarkan NIP melalui Apps Script Webhook.
+ * Tidak mencampur data lokal saat server berhasil merespons agar status tetap akurat.
  */
 export const cariNIP = async (
   nip: string
-): Promise<{ success: boolean; data?: ASNRecord; message?: string }> => {
+): Promise<{ success: boolean; data?: ASNRecord; message?: string; fromServer?: boolean }> => {
   const API_URL = getWebhookUrl();
-  const cleanNip = nip.trim();
+  const cleanNip = normalizeNip(nip);
 
-  // Ambil referensi data lokal terlebih dahulu sebagai basis info
   const localList = getLocalData();
-  const localFound = localList.find((item) => item.nip === cleanNip);
+  const localFound = localList.find((item) => normalizeNip(item.nip) === cleanNip);
 
   try {
-    const targetUrl = `${API_URL}?action=cari_nip&nip=${encodeURIComponent(cleanNip)}`;
+    const targetUrl = `${API_URL}?action=cari_nip&nip=${encodeURIComponent(cleanNip)}&_t=${Date.now()}`;
     const response = await fetch(targetUrl, {
       method: 'GET',
+      cache: 'no-store',
     });
 
     if (response.ok) {
       const result = await response.json();
       if (result) {
-        // Cek struktur respon (bisa result langsung atau result.data)
+        // Hormati status kegagalan eksplisit dari Google Apps Script (sukses / success)
+        if (result.sukses === false || result.success === false) {
+          return {
+            success: false,
+            message:
+              result.message ||
+              result.pesan ||
+              result.error ||
+              `Data ASN dengan NIP ${cleanNip} tidak ditemukan pada server.`,
+            fromServer: true,
+          };
+        }
+
         const recordData = result.data || result;
         if (recordData && (recordData.nip || recordData.nama)) {
-          // Sumber nilai komponen:
-          // Google Apps Script menyimpan nilai yang sudah diisi di 'result.nilaiLama' atau 'result.nilai'
           const scoreSource =
             result.nilaiLama ||
             result.nilai ||
             result.scores ||
             recordData.nilaiLama ||
             recordData.nilai ||
-            recordData;
+            {};
 
-          // Periksa tanda apakah pegawai sudah mengisi:
-          // - result.sudahIsi === true (spesifikasi Apps Script)
-          // - result.sudah_isi === true
-          // - recordData.sudahIsi === true
-          // - status mengandung 'sudah'
-          // - memiliki skor lama yang valid
+          const kualifikasi = parseNumber(scoreSource.kualifikasi ?? recordData.kualifikasi);
+          const kompetensi = parseNumber(scoreSource.kompetensi ?? recordData.kompetensi);
+          const kinerja = parseNumber(scoreSource.kinerja ?? recordData.kinerja);
+          const disiplin = parseNumber(scoreSource.disiplin ?? recordData.disiplin);
+
+          const calculatedTotal = kualifikasi + kompetensi + kinerja + disiplin;
+          const totalIP =
+            parseNumber(
+              result.totalIP ?? result.total ?? recordData.totalIP ?? recordData.total
+            ) || calculatedTotal;
+
           const isSudahFromApi =
             result.sudahIsi === true ||
             result.sudah_isi === true ||
@@ -129,26 +194,7 @@ export const cariNIP = async (
             String(recordData.status || '').toLowerCase().includes('sudah') ||
             String(result.status || '').toLowerCase().includes('sudah');
 
-          const kualifikasi =
-            Number(scoreSource.kualifikasi ?? recordData.kualifikasi ?? localFound?.kualifikasi) || 0;
-          const kompetensi =
-            Number(scoreSource.kompetensi ?? recordData.kompetensi ?? localFound?.kompetensi) || 0;
-          const kinerja =
-            Number(scoreSource.kinerja ?? recordData.kinerja ?? localFound?.kinerja) || 0;
-          const disiplin =
-            Number(scoreSource.disiplin ?? recordData.disiplin ?? localFound?.disiplin) || 0;
-
-          const calculatedTotal = kualifikasi + kompetensi + kinerja + disiplin;
-          const totalIP =
-            Number(
-              result.totalIP ??
-                result.total ??
-                recordData.totalIP ??
-                recordData.total ??
-                calculatedTotal
-            ) || calculatedTotal;
-
-          const isSudah = isSudahFromApi || totalIP > 0 || localFound?.status === 'Sudah';
+          const isSudah = (isSudahFromApi || totalIP > 0) && totalIP > 0;
 
           const link_bukti =
             scoreSource.link_bukti ||
@@ -159,7 +205,6 @@ export const cariNIP = async (
             result.link_bukti ||
             result.linkBukti ||
             result.link ||
-            localFound?.link_bukti ||
             '';
 
           const file_name =
@@ -169,55 +214,36 @@ export const cariNIP = async (
             recordData.fileName ||
             result.file_name ||
             result.fileName ||
-            localFound?.file_name ||
             '';
 
           const formattedRecord: ASNRecord = {
-            nip: recordData.nip || cleanNip,
-            nama: recordData.nama || localFound?.nama || 'Pegawai ASN',
-            unitKerja:
+            nip: normalizeNip(recordData.nip || cleanNip),
+            nama: String(recordData.nama || localFound?.nama || 'Pegawai ASN').trim(),
+            unitKerja: String(
               recordData.unitKerja ||
-              recordData.unit_kerja ||
-              localFound?.unitKerja ||
-              'Kankemenag Kab. Gunungkidul',
-            jabatan: recordData.jabatan || localFound?.jabatan || 'Pegawai ASN',
-            golongan: recordData.golongan || localFound?.golongan || '',
+                recordData.unit_kerja ||
+                localFound?.unitKerja ||
+                'Kankemenag Kab. Gunungkidul'
+            ).trim(),
+            jabatan: String(recordData.jabatan || localFound?.jabatan || 'Pegawai ASN').trim(),
+            golongan: String(recordData.golongan || localFound?.golongan || '').trim(),
             kualifikasi,
             kompetensi,
             kinerja,
             disiplin,
             totalIP,
             status: isSudah ? 'Sudah' : 'Belum',
-            link_bukti,
-            file_name,
-            periode: recordData.periode || localFound?.periode || '2026-TW III',
+            link_bukti: String(link_bukti || '').trim(),
+            file_name: String(file_name || '').trim(),
+            periode: String(recordData.periode || localFound?.periode || '2026-TW').trim(),
             lastUpdated:
-              recordData.lastUpdated ||
-              recordData.timestamp ||
-              localFound?.lastUpdated ||
-              (isSudah ? new Date().toLocaleString('id-ID') : undefined),
+              recordData.lastUpdated || recordData.timestamp || undefined,
           };
-
-          // Bila pegawai ini sudah mengisi, perbarui data di cache lokal
-          if (isSudah) {
-            const currentList = getLocalData();
-            const existingIdx = currentList.findIndex((item) => item.nip === formattedRecord.nip);
-            let nextList: ASNRecord[];
-            if (existingIdx >= 0) {
-              nextList = [...currentList];
-              nextList[existingIdx] = {
-                ...nextList[existingIdx],
-                ...formattedRecord,
-              };
-            } else {
-              nextList = [formattedRecord, ...currentList];
-            }
-            saveLocalData(nextList);
-          }
 
           return {
             success: true,
             data: formattedRecord,
+            fromServer: true,
           };
         }
       }
@@ -226,17 +252,19 @@ export const cariNIP = async (
     console.warn('Panggilan cariNIP via remote Apps Script gagal, beralih ke cache data lokal:', err);
   }
 
-  // Fallback: cari dari data lokal
+  // Fallback hanya saat koneksi webhook gagal
   if (localFound) {
     return {
       success: true,
       data: localFound,
+      fromServer: false,
     };
   }
 
   return {
     success: false,
     message: `Data ASN dengan NIP ${cleanNip} tidak ditemukan dalam database.`,
+    fromServer: false,
   };
 };
 
@@ -256,15 +284,116 @@ export const readFileAsBase64 = (file: File): Promise<string> => {
     reader.onerror = (error) => {
       reject(error);
     };
-    // Sesuai instruksi user: reader.readAsDataURL(file)
     reader.readAsDataURL(file);
   });
 };
 
 /**
- * 3. INTEGRASI API: submitData()
- * Membaca file gambar menggunakan FileReader (jika ada), mengubah jadi Base64 string,
- * lalu mengirim POST fetch dengan header { "Content-Type": "text/plain" }
+ * Mengompresi gambar berukuran besar (> 400KB) agar upload ke Apps Script tidak gagal / timeout
+ */
+const prepareImagePayload = async (
+  file: File
+): Promise<{ base64: string; name: string; mime: string }> => {
+  const MAX_RAW_BYTES = 400 * 1024;
+  if (file.size <= MAX_RAW_BYTES) {
+    const base64 = await readFileAsBase64(file);
+    return { base64, name: file.name, mime: file.type || 'image/png' };
+  }
+
+  const originalDataUrl = await readFileAsBase64(file);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const MAX_DIM = 1600;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve({ base64: originalDataUrl, name: file.name, mime: file.type || 'image/png' });
+          return;
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.78);
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'bukti_ipasn';
+        resolve({
+          base64: compressed,
+          name: `${baseName}.jpg`,
+          mime: 'image/jpeg',
+        });
+      } catch {
+        resolve({ base64: originalDataUrl, name: file.name, mime: file.type || 'image/png' });
+      }
+    };
+    img.onerror = () => {
+      resolve({ base64: originalDataUrl, name: file.name, mime: file.type || 'image/png' });
+    };
+    img.src = originalDataUrl;
+  });
+};
+
+const scoresMatch = (
+  row: ASNRecord | undefined,
+  expected: { kualifikasi: number; kompetensi: number; kinerja: number; disiplin: number }
+): boolean => {
+  if (!row) return false;
+  return (
+    Math.abs(row.kualifikasi - expected.kualifikasi) < 0.01 &&
+    Math.abs(row.kompetensi - expected.kompetensi) < 0.01 &&
+    Math.abs(row.kinerja - expected.kinerja) < 0.01 &&
+    Math.abs(row.disiplin - expected.disiplin) < 0.01
+  );
+};
+
+/**
+ * Verifikasi ulang isi spreadsheet DATA_ASN setelah kirim data ke webhook.
+ * Mencoba 2 kali untuk mengantisipasi jeda propagasi Google Visualization API.
+ */
+const verifyRecordInSheet = async (
+  nip: string,
+  expected: { kualifikasi: number; kompetensi: number; kinerja: number; disiplin: number },
+  onProgressMessage?: (msg: string) => void
+): Promise<{ verified: boolean; fresh: { data: ASNRecord[]; status: SyncStatus } }> => {
+  const cleanNip = normalizeNip(nip);
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (onProgressMessage) {
+      onProgressMessage(
+        attempt === 0
+          ? 'Memverifikasi penyimpanan di spreadsheet...'
+          : 'Memastikan sinkronisasi ulang spreadsheet...'
+      );
+    }
+    if (attempt > 0) {
+      await wait(1400);
+    }
+    const fresh = await fetchSpreadsheetData();
+    if (!fresh.status.connected) {
+      return { verified: false, fresh };
+    }
+    const row = fresh.data.find((item) => normalizeNip(item.nip) === cleanNip);
+    if (scoresMatch(row, expected)) {
+      return { verified: true, fresh };
+    }
+  }
+
+  const finalFresh = await fetchSpreadsheetData();
+  const finalRow = finalFresh.data.find((item) => normalizeNip(item.nip) === cleanNip);
+  return { verified: scoresMatch(finalRow, expected), fresh: finalFresh };
+};
+
+/**
+ * Menyimpan atau memperbarui data IP ASN ke spreadsheet melalui Webhook Apps Script
+ * dan memverifikasi hasilnya langsung dari spreadsheet DATA_ASN.
  */
 export const submitData = async (
   record: ASNRecord,
@@ -273,42 +402,59 @@ export const submitData = async (
   onProgressMessage?: (msg: string) => void
 ): Promise<{ success: boolean; message: string; updatedData: ASNRecord[] }> => {
   const API_URL = getWebhookUrl();
+  const currentData = getLocalData();
+  const cleanNip = normalizeNip(record.nip);
 
-  if (onProgressMessage) {
-    onProgressMessage('Mengunggah file ke server...');
-  }
+  const kualifikasi = clampScore(parseNumber(record.kualifikasi), 25);
+  const kompetensi = clampScore(parseNumber(record.kompetensi), 40);
+  const kinerja = clampScore(parseNumber(record.kinerja), 30);
+  const disiplin = clampScore(parseNumber(record.disiplin), 5);
+  const totalScore = Math.min(100, Math.max(0, kualifikasi + kompetensi + kinerja + disiplin));
 
   let file_base64 = '';
   let file_name = '';
   let file_mime = '';
 
-  // Jika ada file yang diunggah, baca via FileReader
   if (file) {
+    if (onProgressMessage) {
+      onProgressMessage('Memproses file bukti dukung...');
+    }
     try {
-      file_base64 = await readFileAsBase64(file);
-      file_name = file.name;
-      file_mime = file.type || 'image/png';
+      const prepared = await prepareImagePayload(file);
+      file_base64 = prepared.base64;
+      file_name = prepared.name;
+      file_mime = prepared.mime;
     } catch (err) {
       console.error('Gagal mengonversi file gambar ke Base64:', err);
+      return {
+        success: false,
+        message: 'Gagal membaca file gambar bukti dukung. Silakan pilih ulang file.',
+        updatedData: currentData,
+      };
     }
   }
 
-  const effectiveLinkBukti =
-    linkBukti !== undefined ? linkBukti.trim() : (record.link_bukti || '');
+  if (onProgressMessage) {
+    onProgressMessage('Menyimpan data ke spreadsheet...');
+  }
 
-  // Body JSON sesuai spesifikasi persis dari user:
+  const effectiveLinkBukti =
+    linkBukti !== undefined ? linkBukti.trim() : (record.link_bukti || '').trim();
+
   const payload: SubmitIPASNPayload = {
     action: 'simpan_atau_update',
-    nip: record.nip,
-    kualifikasi: Number(record.kualifikasi),
-    kompetensi: Number(record.kompetensi),
-    kinerja: Number(record.kinerja),
-    disiplin: Number(record.disiplin),
+    nip: cleanNip,
+    kualifikasi,
+    kompetensi,
+    kinerja,
+    disiplin,
     file_base64: file_base64 || undefined,
     file_name: file_name || undefined,
     file_mime: file_mime || undefined,
     link_bukti: effectiveLinkBukti || undefined,
   };
+
+  const expected = { kualifikasi, kompetensi, kinerja, disiplin };
 
   const nowStr = new Date().toLocaleString('id-ID', {
     year: 'numeric',
@@ -318,105 +464,143 @@ export const submitData = async (
     minute: '2-digit',
   });
 
-  const totalScore = Math.min(
-    100,
-    Math.max(
-      0,
-      Number(record.kualifikasi) +
-        Number(record.kompetensi) +
-        Number(record.kinerja) +
-        Number(record.disiplin)
-    )
-  );
-
-  const updatedRecord: ASNRecord = {
-    ...record,
-    kualifikasi: Number(record.kualifikasi),
-    kompetensi: Number(record.kompetensi),
-    kinerja: Number(record.kinerja),
-    disiplin: Number(record.disiplin),
-    totalIP: totalScore,
-    status: 'Sudah',
-    lastUpdated: nowStr,
-    periode: record.periode || '2026-TW',
-    link_bukti: effectiveLinkBukti || record.link_bukti,
-    file_name: file_name || record.file_name,
-    file_mime: file_mime || record.file_mime,
-  };
-
-  // Simpan update ke penyimpanan lokal
-  const currentData = getLocalData();
-  const existingIdx = currentData.findIndex((item) => item.nip === record.nip);
-  let nextData: ASNRecord[];
-  if (existingIdx >= 0) {
-    nextData = [...currentData];
-    nextData[existingIdx] = {
-      ...nextData[existingIdx],
-      ...updatedRecord,
-    };
-  } else {
-    nextData = [updatedRecord, ...currentData];
-  }
-  saveLocalData(nextData);
-  const deletedSet = getDeletedNips();
-  if (deletedSet.has(record.nip)) {
-    deletedSet.delete(record.nip);
-    saveDeletedNips(deletedSet);
-  }
+  let webhookAccepted = false;
+  let serverMessage = `Data ${record.nama} berhasil disimpan dan diperbarui di spreadsheet.`;
 
   try {
-    // SANGAT PENTING: Gunakan header { "Content-Type": "text/plain" }
-    // agar tidak kena error preflight CORS dari Google Script.
     const res = await fetch(API_URL, {
       method: 'POST',
+      redirect: 'follow',
       headers: {
         'Content-Type': 'text/plain',
       },
       body: JSON.stringify(payload),
     });
 
-    setLastSyncTime(nowStr);
-
-    let serverMessage = `Data ${updatedRecord.nama} berhasil disimpan dan bukti dukung terunggah!`;
-    if (res.ok) {
-      try {
-        const resText = await res.text();
-        const jsonRes = JSON.parse(resText);
-        if (jsonRes.message) {
-          serverMessage = jsonRes.message;
-        }
-      } catch {
-        // Bila response bukan JSON murni, tetap sukses
-      }
+    if (!res.ok) {
+      return {
+        success: false,
+        message: `Gagal menyimpan ke spreadsheet (HTTP ${res.status}). Silakan coba lagi.`,
+        updatedData: currentData,
+      };
     }
 
-    return {
-      success: true,
-      message: serverMessage,
-      updatedData: nextData,
-    };
-  } catch (err: any) {
-    console.warn('Fetch dengan text/plain mendeteksi peringatan jaringan (CORS redirect Google Script):', err);
-    // Jalankan backup fire-and-forget dengan mode no-cors jika fetch terhalang
+    const resText = await res.text();
+    try {
+      const jsonRes = JSON.parse(resText);
+      if (
+        jsonRes.sukses === false ||
+        jsonRes.success === false ||
+        String(jsonRes.status || '').toLowerCase() === 'error'
+      ) {
+        return {
+          success: false,
+          message:
+            jsonRes.message ||
+            jsonRes.pesan ||
+            jsonRes.error ||
+            'Server spreadsheet menolak penyimpanan data.',
+          updatedData: currentData,
+        };
+      }
+      if (jsonRes.message || jsonRes.pesan) {
+        serverMessage = String(jsonRes.message || jsonRes.pesan);
+      }
+      webhookAccepted = true;
+    } catch {
+      // Beberapa response GAS sukses tidak mengembalikan JSON murni; lanjut verifikasi ke sheet
+      webhookAccepted = true;
+    }
+  } catch (err) {
+    console.warn('POST text/plain mengalami kendala jaringan/CORS, mencoba ulang dan verifikasi sheet:', err);
     try {
       await fetch(API_URL, {
         method: 'POST',
         mode: 'no-cors',
+        redirect: 'follow',
         headers: {
           'Content-Type': 'text/plain',
         },
         body: JSON.stringify(payload),
       });
-    } catch {}
+    } catch (backupErr) {
+      console.error('Pengiriman cadangan ke webhook juga gagal:', backupErr);
+      return {
+        success: false,
+        message: 'Tidak dapat terhubung ke server spreadsheet. Periksa koneksi internet Anda lalu coba lagi.',
+        updatedData: currentData,
+      };
+    }
+  }
 
+  // Verifikasi langsung ke sheet DATA_ASN
+  const verification = await verifyRecordInSheet(cleanNip, expected, onProgressMessage);
+
+  if (verification.verified) {
+    const deletedSet = getDeletedNips();
+    if (deletedSet.has(cleanNip)) {
+      deletedSet.delete(cleanNip);
+      saveDeletedNips(deletedSet);
+    }
+    setLastSyncTime(nowStr);
+    return {
+      success: true,
+      message: serverMessage,
+      updatedData: verification.fresh.data,
+    };
+  }
+
+  // Jika DATA_ASN bisa dibaca tapi nilai baru TIDAK muncul, jangan palsukan sukses
+  if (verification.fresh.status.connected) {
+    return {
+      success: false,
+      message: webhookAccepted
+        ? 'Permintaan terkirim ke webhook, tetapi perubahan belum terlihat di spreadsheet DATA_ASN. Pastikan URL Webhook mengarah ke spreadsheet DATA_ASN yang benar.'
+        : 'Data belum terkonfirmasi masuk ke spreadsheet DATA_ASN. Silakan periksa URL Webhook atau ulangi pengisian.',
+      updatedData: verification.fresh.data,
+    };
+  }
+
+  // Jika webhook menerima secara eksplisit namun gviz sedang tidak bisa diakses
+  if (webhookAccepted) {
+    const updatedRecord: ASNRecord = {
+      ...record,
+      nip: cleanNip,
+      kualifikasi,
+      kompetensi,
+      kinerja,
+      disiplin,
+      totalIP: totalScore,
+      status: totalScore > 0 ? 'Sudah' : 'Belum',
+      lastUpdated: nowStr,
+      periode: record.periode || '2026-TW',
+      link_bukti: effectiveLinkBukti || record.link_bukti,
+      file_name: file_name || record.file_name,
+      file_mime: file_mime || record.file_mime,
+    };
+
+    const existingIdx = currentData.findIndex((item) => normalizeNip(item.nip) === cleanNip);
+    const nextData =
+      existingIdx >= 0
+        ? currentData.map((item, idx) =>
+            idx === existingIdx ? { ...item, ...updatedRecord } : item
+          )
+        : [updatedRecord, ...currentData];
+    saveLocalData(nextData);
     setLastSyncTime(nowStr);
 
     return {
       success: true,
-      message: `Data ${updatedRecord.nama} berhasil tersimpan ke sistem lokal dan dikirim ke server.`,
+      message: `${serverMessage} (Verifikasi ulang tertunda karena sheet belum dapat diakses).`,
       updatedData: nextData,
     };
   }
+
+  return {
+    success: false,
+    message: 'Gagal menyimpan dan memverifikasi data di spreadsheet. Silakan coba beberapa saat lagi.',
+    updatedData: currentData,
+  };
 };
 
 /**
@@ -436,191 +620,416 @@ export const deleteIPASNRecord = async (
 ): Promise<{ success: boolean; message: string; updatedData: ASNRecord[] }> => {
   const API_URL = getWebhookUrl();
   const currentData = getLocalData();
-
-  const nextData = currentData.map((item) => {
-    if (item.nip === record.nip) {
-      return {
-        ...item,
-        kualifikasi: 0,
-        kompetensi: 0,
-        kinerja: 0,
-        disiplin: 0,
-        totalIP: 0,
-        status: 'Belum' as const,
-        link_bukti: '',
-        file_name: '',
-        file_mime: '',
-        kualifikasiDetail: undefined,
-        kompetensiDetail: undefined,
-        kinerjaDetail: undefined,
-        disiplinDetail: undefined,
-        lastUpdated: undefined,
-      };
-    }
-    return item;
-  });
-
-  saveLocalData(nextData);
-  const deletedSet = getDeletedNips();
-  deletedSet.add(record.nip);
-  saveDeletedNips(deletedSet);
+  const cleanNip = normalizeNip(record.nip);
 
   const payload = {
     action: 'hapus_data',
-    nip: record.nip,
+    nip: cleanNip,
   };
 
+  let webhookAccepted = false;
+
   try {
-    await fetch(API_URL, {
+    const res = await fetch(API_URL, {
       method: 'POST',
+      redirect: 'follow',
       headers: {
         'Content-Type': 'text/plain',
       },
       body: JSON.stringify(payload),
     });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        message: `Gagal menghapus data di spreadsheet (HTTP ${res.status}).`,
+        updatedData: currentData,
+      };
+    }
+
+    const resText = await res.text();
+    try {
+      const jsonRes = JSON.parse(resText);
+      if (
+        jsonRes.sukses === false ||
+        jsonRes.success === false ||
+        String(jsonRes.status || '').toLowerCase() === 'error'
+      ) {
+        return {
+          success: false,
+          message:
+            jsonRes.message ||
+            jsonRes.pesan ||
+            jsonRes.error ||
+            'Server spreadsheet gagal menghapus data.',
+          updatedData: currentData,
+        };
+      }
+      webhookAccepted = true;
+    } catch {
+      webhookAccepted = true;
+    }
   } catch {
     try {
       await fetch(API_URL, {
         method: 'POST',
         mode: 'no-cors',
+        redirect: 'follow',
         headers: {
           'Content-Type': 'text/plain',
         },
         body: JSON.stringify(payload),
       });
-    } catch {}
+    } catch {
+      return {
+        success: false,
+        message: 'Tidak dapat terhubung ke server spreadsheet untuk menghapus data.',
+        updatedData: currentData,
+      };
+    }
+  }
+
+  // Verifikasi penghapusan di sheet DATA_ASN
+  const verification = await verifyRecordInSheet(cleanNip, {
+    kualifikasi: 0,
+    kompetensi: 0,
+    kinerja: 0,
+    disiplin: 0,
+  });
+
+  if (verification.verified) {
+    const deletedSet = getDeletedNips();
+    deletedSet.delete(cleanNip);
+    saveDeletedNips(deletedSet);
+    return {
+      success: true,
+      message: `Data IP ASN milik ${record.nama} berhasil dihapus dari spreadsheet.`,
+      updatedData: verification.fresh.data,
+    };
+  }
+
+  if (verification.fresh.status.connected) {
+    return {
+      success: false,
+      message: webhookAccepted
+        ? 'Perintah hapus terkirim, tetapi data masih tercatat di spreadsheet DATA_ASN. Pastikan URL Webhook sesuai.'
+        : 'Gagal memastikan data telah terhapus dari spreadsheet DATA_ASN.',
+      updatedData: verification.fresh.data,
+    };
+  }
+
+  if (webhookAccepted) {
+    const nextData = currentData.map((item) => {
+      if (normalizeNip(item.nip) === cleanNip) {
+        return {
+          ...item,
+          kualifikasi: 0,
+          kompetensi: 0,
+          kinerja: 0,
+          disiplin: 0,
+          totalIP: 0,
+          status: 'Belum' as const,
+          link_bukti: '',
+          file_name: '',
+          file_mime: '',
+          kualifikasiDetail: undefined,
+          kompetensiDetail: undefined,
+          kinerjaDetail: undefined,
+          disiplinDetail: undefined,
+          lastUpdated: undefined,
+        };
+      }
+      return item;
+    });
+    saveLocalData(nextData);
+    return {
+      success: true,
+      message: `Data IP ASN milik ${record.nama} berhasil dihapus.`,
+      updatedData: nextData,
+    };
   }
 
   return {
-    success: true,
-    message: `Data IP ASN milik ${record.nama} berhasil dihapus.`,
-    updatedData: nextData,
+    success: false,
+    message: 'Gagal menghapus data IP ASN dari spreadsheet.',
+    updatedData: currentData,
   };
 };
 
+interface MasterColumnMap {
+  nip: number;
+  nama: number;
+  golongan: number;
+  jabatan: number;
+  unitKerja: number;
+  kualifikasi: number;
+  kompetensi: number;
+  kinerja: number;
+  disiplin: number;
+  totalIP: number;
+  periode: number;
+  timestamp: number;
+  linkBukti: number;
+}
+
+const resolveMasterColumnMap = (labels: string[]): MasterColumnMap => {
+  const findIdx = (patterns: RegExp[], fallback: number): number => {
+    const idx = labels.findIndex((raw) => {
+      const text = raw.trim().toLowerCase();
+      return patterns.some((re) => re.test(text));
+    });
+    return idx >= 0 ? idx : fallback;
+  };
+
+  return {
+    nip: findIdx([/\bnip\b/], 0),
+    nama: findIdx([/\bnama\b/], 1),
+    golongan: findIdx([/\bgolongan\b/, /\bpangkat\b/], 2),
+    jabatan: findIdx([/\bjabatan\b/], 3),
+    unitKerja: findIdx([/unit\s*kerja/, /satker/, /\bunit\b/], 4),
+    kualifikasi: findIdx([/kualifikasi/], 5),
+    kompetensi: findIdx([/kompetensi/], 6),
+    kinerja: findIdx([/kinerja/], 7),
+    disiplin: findIdx([/disiplin/], 8),
+    totalIP: findIdx([/total\s*ip/, /otal\s*ip/, /\btotal\b/], 9),
+    periode: findIdx([/periode/], 10),
+    timestamp: findIdx([/timestamp/, /diupdate/, /updated/], 11),
+    linkBukti: findIdx([/link[_\s]*bukti/, /\bbukti\b/], -1),
+  };
+};
+
+interface ScoreColumnMap {
+  timestamp: number;
+  nip: number;
+  kualifikasi: number;
+  kompetensi: number;
+  kinerja: number;
+  disiplin: number;
+  totalIP: number;
+  status: number;
+  linkBukti: number;
+}
+
+const resolveScoreColumnMap = (labels: string[]): ScoreColumnMap => {
+  const findIdx = (patterns: RegExp[], fallback: number): number => {
+    const idx = labels.findIndex((raw) => {
+      const text = raw.trim().toLowerCase();
+      return patterns.some((re) => re.test(text));
+    });
+    return idx >= 0 ? idx : fallback;
+  };
+
+  return {
+    timestamp: findIdx([/timestamp/, /waktu/, /tanggal/, /diupdate/, /updated/], 0),
+    nip: findIdx([/\bnip\b/], 1),
+    kualifikasi: findIdx([/kualifikasi/], 2),
+    kompetensi: findIdx([/kompetensi/], 3),
+    kinerja: findIdx([/kinerja/], 4),
+    disiplin: findIdx([/disiplin/], 5),
+    totalIP: findIdx([/total\s*ip/, /otal\s*ip/, /\btotal\b/], 6),
+    status: findIdx([/status/], 7),
+    linkBukti: findIdx([/link[_\s]*bukti/, /\bbukti\b/], -1),
+  };
+};
+
+interface SheetGvizTable {
+  cols: any[];
+  rows: any[];
+}
+
+const fetchGvizSheet = async (sheetName: string): Promise<SheetGvizTable> => {
+  const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(
+    sheetName
+  )}&_t=${Date.now()}`;
+
+  const res = await fetch(gvizUrl, { cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`Gagal membaca sheet ${sheetName} (${res.status})`);
+  }
+
+  const text = await res.text();
+  const jsonStart = text.indexOf('{');
+  const jsonEnd = text.lastIndexOf('}');
+  if (jsonStart === -1 || jsonEnd === -1) {
+    throw new Error(`Format respon Google Sheets (${sheetName}) tidak valid`);
+  }
+
+  const parsed = JSON.parse(text.substring(jsonStart, jsonEnd + 1));
+  return {
+    cols: parsed.table?.cols || [],
+    rows: parsed.table?.rows || [],
+  };
+};
+
+const extractRowsAndLabels = (table: SheetGvizTable) => {
+  const firstRowValues =
+    table.rows[0]?.c?.map((cell: any) => getCellText(cell).toLowerCase()) || [];
+
+  const isHeaderRow = firstRowValues.some(
+    (v: string) =>
+      v.includes('nip') || v.includes('nama') || v.includes('kualifikasi') || v.includes('timestamp')
+  );
+
+  const colLabels = isHeaderRow
+    ? firstRowValues
+    : table.cols.map((c: any) => String(c?.label || ''));
+  const dataRows = isHeaderRow ? table.rows.slice(1) : table.rows;
+  return { colLabels, dataRows };
+};
+
+interface ScoreEntry {
+  kualifikasi: number;
+  kompetensi: number;
+  kinerja: number;
+  disiplin: number;
+  totalIP: number;
+  status: 'Sudah' | 'Belum';
+  timestamp?: string;
+  link_bukti?: string;
+}
+
 /**
- * Membaca data langsung dari spreadsheet DATA_ASN tanpa perlu login Google
+ * Membaca data langsung dari spreadsheet utama:
+ * - Tab `Master_Pegawai` untuk daftar lengkap identitas 1.062 ASN
+ * - Tab `DATA_ASN` untuk nilai isian IP ASN terbaru
+ * DATA_ASN selalu menjadi sumber kebenaran tunggal untuk status Sudah/Belum dan nilai.
  */
 export const fetchSpreadsheetData = async (): Promise<{
   data: ASNRecord[];
   status: SyncStatus;
 }> => {
   const localSaved = getLocalData();
-  const deletedSet = getDeletedNips();
-  const localMap = new Map<string, ASNRecord>();
-  // Masukkan data ASN yang sudah mengisi dari database verifikasi
-  INITIAL_ASN_DATA.forEach((item) => {
-    if (item.status === 'Sudah' && !deletedSet.has(item.nip)) {
-      localMap.set(item.nip, item);
-    }
-  });
-  // Dahulukan pembaruan riil yang tersimpan di lokal pengguna
-  localSaved.forEach((item) => {
-    if (item.status === 'Sudah' && !deletedSet.has(item.nip)) {
-      localMap.set(item.nip, item);
-    }
-  });
 
   try {
-    // Membaca langsung via Google Visualization API (publik tanpa login)
-    const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(
-      SHEET_NAME
-    )}`;
+    const [masterTable, scoreTable] = await Promise.all([
+      fetchGvizSheet(MASTER_SHEET_NAME),
+      fetchGvizSheet(SHEET_NAME),
+    ]);
 
-    const res = await fetch(gvizUrl);
-    if (!res.ok) {
-      throw new Error(`Gagal membaca sheet (${res.status})`);
-    }
+    const { colLabels: scoreLabels, dataRows: scoreRows } = extractRowsAndLabels(scoreTable);
+    const scoreMapCols = resolveScoreColumnMap(scoreLabels);
+    const scoresByNip = new Map<string, ScoreEntry>();
 
-    const text = await res.text();
-    const jsonStart = text.indexOf('{');
-    const jsonEnd = text.lastIndexOf('}');
-    if (jsonStart === -1 || jsonEnd === -1) {
-      throw new Error('Format respon Google Sheets tidak valid');
-    }
-
-    const jsonStr = text.substring(jsonStart, jsonEnd + 1);
-    const parsed = JSON.parse(jsonStr);
-    const rows: any[] = parsed.table?.rows || [];
-
-    if (rows.length === 0) {
-      return {
-        data: localSaved,
-        status: {
-          connected: true,
-          lastSynced: getLastSyncTime(),
-          sheetFound: true,
-          rowCount: localSaved.length,
-          mode: 'webhook',
-        },
-      };
-    }
-
-    const firstRowValues = rows[0]?.c?.map((cell: any) =>
-      cell ? String(cell.v || '').trim().toLowerCase() : ''
-    ) || [];
-
-    const isHeaderRow = firstRowValues.some(
-      (v: string) => v.includes('nip') || v.includes('nama') || v.includes('kualifikasi')
-    );
-
-    const dataRows = isHeaderRow ? rows.slice(1) : rows;
-    const parsedRecords: ASNRecord[] = [];
-
-    dataRows.forEach((r, idx) => {
+    scoreRows.forEach((r) => {
       const c = r.c || [];
-      const nip = c[0] ? String(c[0].v || '').trim() : '';
+      const nip = normalizeNip(getCellText(c[scoreMapCols.nip]));
       if (!nip) return;
 
-      const nama = c[1] ? String(c[1].v || '').trim() : 'Pegawai ASN';
-      const golongan = c[2] ? String(c[2].v || '').trim() : undefined;
-      const jabatan = c[3] ? String(c[3].v || '').trim() : 'Pegawai ASN';
-      const unitKerja = c[4] ? String(c[4].v || '').trim() : 'Kankemenag Kab. Gunungkidul';
+      const rawKual = getCellNumber(c[scoreMapCols.kualifikasi]);
+      const rawKomp = getCellNumber(c[scoreMapCols.kompetensi]);
+      const rawKin = getCellNumber(c[scoreMapCols.kinerja]);
+      const rawDis = getCellNumber(c[scoreMapCols.disiplin]);
+      const rawTotal = getCellNumber(c[scoreMapCols.totalIP]);
+      const sumScore = rawKual + rawKomp + rawKin + rawDis;
+      const totalIP = rawTotal > 0 ? rawTotal : sumScore;
+      const rawStatus =
+        scoreMapCols.status >= 0 ? getCellText(c[scoreMapCols.status]).toLowerCase() : '';
+      const hasScore = totalIP > 0 || (rawStatus.includes('sudah') && sumScore > 0);
+      const timestamp = getCellText(c[scoreMapCols.timestamp]) || undefined;
+      const link_bukti =
+        scoreMapCols.linkBukti >= 0
+          ? getCellText(c[scoreMapCols.linkBukti]) || undefined
+          : undefined;
 
-      // Nilai dari spreadsheet
-      const rawKual = c[5] ? Number(c[5].v) : 0;
-      const rawKomp = c[6] ? Number(c[6].v) : 0;
-      const rawKin = c[7] ? Number(c[7].v) : 0;
-      const rawDis = c[8] ? Number(c[8].v) : 0;
-      const rawTotal = c[9] ? Number(c[9].v) : 0;
-      const periode = c[10] ? String(c[10].v || '').trim() : '2026-TW';
-      const timestamp = c[11] ? String(c[11].v || '').trim() : undefined;
-      const link_bukti = c[12] ? String(c[12].v || '').trim() : undefined;
-
-      // Jika di local storage pengguna sudah pernah menginput data pegawai ini, dahulukan local update
-      const localItem = localMap.get(nip);
-      if (localItem && localItem.status === 'Sudah') {
-        parsedRecords.push({
-          ...localItem,
-          nama: localItem.nama || nama,
-          golongan: localItem.golongan || golongan,
-          jabatan: localItem.jabatan || jabatan,
-          unitKerja: localItem.unitKerja || unitKerja,
-          rowIndex: idx + 2,
-        });
-      } else {
-        const hasScore = rawTotal > 0 || (rawKual + rawKomp + rawKin + rawDis) > 0;
-        const totalIP = rawTotal > 0 ? rawTotal : rawKual + rawKomp + rawKin + rawDis;
-
-        parsedRecords.push({
-          nip,
-          nama,
-          golongan,
-          jabatan,
-          unitKerja,
-          kualifikasi: rawKual,
-          kompetensi: rawKomp,
-          kinerja: rawKin,
-          disiplin: rawDis,
-          totalIP,
-          status: hasScore ? 'Sudah' : 'Belum',
-          periode,
-          lastUpdated: timestamp,
-          link_bukti,
-          rowIndex: idx + 2,
-        });
-      }
+      // Simpan entri terbaru bila satu NIP muncul lebih dari sekali
+      scoresByNip.set(nip, {
+        kualifikasi: rawKual,
+        kompetensi: rawKomp,
+        kinerja: rawKin,
+        disiplin: rawDis,
+        totalIP,
+        status: hasScore ? 'Sudah' : 'Belum',
+        timestamp,
+        link_bukti,
+      });
     });
+
+    const { colLabels: masterLabels, dataRows: masterRows } = extractRowsAndLabels(masterTable);
+    const masterMapCols = resolveMasterColumnMap(masterLabels);
+
+    const parsedRecords: ASNRecord[] = [];
+    const seenNips = new Set<string>();
+    const deletedSet = getDeletedNips();
+    let deletedChanged = false;
+
+    masterRows.forEach((r, idx) => {
+      const c = r.c || [];
+      const nip = normalizeNip(getCellText(c[masterMapCols.nip]));
+      if (!nip || seenNips.has(nip)) return;
+      seenNips.add(nip);
+
+      const nama = getCellText(c[masterMapCols.nama]) || 'Pegawai ASN';
+      const golongan = getCellText(c[masterMapCols.golongan]) || undefined;
+      const jabatan = getCellText(c[masterMapCols.jabatan]) || 'Pegawai ASN';
+      const unitKerja = getCellText(c[masterMapCols.unitKerja]) || 'Kankemenag Kab. Gunungkidul';
+      const periode = getCellText(c[masterMapCols.periode]) || '2026-TW';
+
+      const scoreEntry = scoresByNip.get(nip);
+      const rawKual = scoreEntry ? scoreEntry.kualifikasi : getCellNumber(c[masterMapCols.kualifikasi]);
+      const rawKomp = scoreEntry ? scoreEntry.kompetensi : getCellNumber(c[masterMapCols.kompetensi]);
+      const rawKin = scoreEntry ? scoreEntry.kinerja : getCellNumber(c[masterMapCols.kinerja]);
+      const rawDis = scoreEntry ? scoreEntry.disiplin : getCellNumber(c[masterMapCols.disiplin]);
+      const sumScore = rawKual + rawKomp + rawKin + rawDis;
+      const rawTotal = scoreEntry ? scoreEntry.totalIP : getCellNumber(c[masterMapCols.totalIP]);
+      const totalIP = rawTotal > 0 ? rawTotal : sumScore;
+      const hasScore = scoreEntry ? scoreEntry.status === 'Sudah' && totalIP > 0 : totalIP > 0;
+      const timestamp =
+        scoreEntry?.timestamp || getCellText(c[masterMapCols.timestamp]) || undefined;
+      const link_bukti =
+        scoreEntry?.link_bukti ||
+        (masterMapCols.linkBukti >= 0
+          ? getCellText(c[masterMapCols.linkBukti]) || undefined
+          : undefined);
+
+      if (!hasScore && deletedSet.has(nip)) {
+        deletedSet.delete(nip);
+        deletedChanged = true;
+      }
+
+      parsedRecords.push({
+        nip,
+        nama,
+        golongan,
+        jabatan,
+        unitKerja,
+        kualifikasi: rawKual,
+        kompetensi: rawKomp,
+        kinerja: rawKin,
+        disiplin: rawDis,
+        totalIP,
+        status: hasScore ? 'Sudah' : 'Belum',
+        periode,
+        lastUpdated: timestamp,
+        link_bukti,
+        rowIndex: idx + 2,
+      });
+    });
+
+    // Pastikan jika ada NIP di DATA_ASN yang belum tercatat di Master_Pegawai tetap tampil
+    scoresByNip.forEach((scoreEntry, nip) => {
+      if (seenNips.has(nip) || scoreEntry.status !== 'Sudah' || scoreEntry.totalIP <= 0) return;
+      const fallbackInfo = localSaved.find((item) => normalizeNip(item.nip) === nip);
+      parsedRecords.push({
+        nip,
+        nama: fallbackInfo?.nama || `ASN (${nip})`,
+        golongan: fallbackInfo?.golongan,
+        jabatan: fallbackInfo?.jabatan || 'Pegawai ASN',
+        unitKerja: fallbackInfo?.unitKerja || 'Kankemenag Kab. Gunungkidul',
+        kualifikasi: scoreEntry.kualifikasi,
+        kompetensi: scoreEntry.kompetensi,
+        kinerja: scoreEntry.kinerja,
+        disiplin: scoreEntry.disiplin,
+        totalIP: scoreEntry.totalIP,
+        status: 'Sudah',
+        periode: fallbackInfo?.periode || '2026-TW',
+        lastUpdated: scoreEntry.timestamp,
+        link_bukti: scoreEntry.link_bukti,
+      });
+    });
+
+    if (deletedChanged) {
+      saveDeletedNips(deletedSet);
+    }
 
     if (parsedRecords.length > 0) {
       saveLocalData(parsedRecords);

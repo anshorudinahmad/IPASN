@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ASNRecord } from '../types';
+import { isRecordSudah } from '../services/sheetsService';
 import { 
   ClipboardList, 
   Search, 
@@ -96,7 +97,7 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
 
   // Filter ONLY ASN who "Sudah Mengisi"
   const filledList = useMemo(() => {
-    return asnList.filter((asn) => asn.status === 'Sudah');
+    return asnList.filter((asn) => isRecordSudah(asn));
   }, [asnList]);
 
   const sortedAndFiltered = useMemo(() => {
