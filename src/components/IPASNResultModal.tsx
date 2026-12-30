@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 import {
@@ -29,28 +30,31 @@ const getKategoriMeta = (score: number) => {
   if (score >= 91) {
     return {
       label: 'Sangat Tinggi',
-      accent: '#065F46',
-      ring: '#E8C55A',
-      softBg: '#ECFDF5',
-      softBorder: '#A7F3D0',
+      accent: '#004D30',
+      ring: '#006640',
+      badgeBg: '#ECFDF5',
+      badgeBorder: '#A7F3D0',
+      badgeText: '#065F46',
     };
   }
   if (score >= 81) {
     return {
       label: 'Tinggi',
       accent: '#047857',
-      ring: '#D4AF37',
-      softBg: '#F0FDF4',
-      softBorder: '#BBF7D0',
+      ring: '#047857',
+      badgeBg: '#F0FDF4',
+      badgeBorder: '#BBF7D0',
+      badgeText: '#065F46',
     };
   }
   if (score >= 71) {
     return {
       label: 'Sedang',
       accent: '#92400E',
-      ring: '#D9A441',
-      softBg: '#FFFBEB',
-      softBorder: '#FDE68A',
+      ring: '#C9A227',
+      badgeBg: '#FFFBEB',
+      badgeBorder: '#FDE68A',
+      badgeText: '#92400E',
     };
   }
   if (score >= 61) {
@@ -58,16 +62,18 @@ const getKategoriMeta = (score: number) => {
       label: 'Rendah',
       accent: '#9A3412',
       ring: '#D97706',
-      softBg: '#FFF7ED',
-      softBorder: '#FED7AA',
+      badgeBg: '#FFF7ED',
+      badgeBorder: '#FED7AA',
+      badgeText: '#9A3412',
     };
   }
   return {
     label: 'Sangat Rendah',
     accent: '#9F1239',
     ring: '#E11D48',
-    softBg: '#FFF1F2',
-    softBorder: '#FECDD3',
+    badgeBg: '#FFF1F2',
+    badgeBorder: '#FECDD3',
+    badgeText: '#9F1239',
   };
 };
 
@@ -93,13 +99,12 @@ const formatDisplayDate = (value?: string): string => {
   if (!value) return '';
   const trimmed = value.trim();
   if (!trimmed) return '';
-  // Already looks like DD/MM/YYYY or Indonesian formatted string
   if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(trimmed)) return trimmed;
   const parsed = new Date(trimmed);
   if (!isNaN(parsed.getTime())) {
     return parsed.toLocaleString('id-ID', {
       day: '2-digit',
-      month: 'long',
+      month: 'short',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
@@ -124,7 +129,6 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  // Close on Escape and lock background scroll while open
   useEffect(() => {
     if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
@@ -149,7 +153,7 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
     }
   }, [isOpen, record?.nip]);
 
-  if (!isOpen || !record) return null;
+  if (!isOpen || !record || typeof document === 'undefined') return null;
 
   const totalScore = Math.max(0, Math.min(100, Number(record.totalIP) || 0));
   const kategori = getKategoriMeta(totalScore);
@@ -160,35 +164,30 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
 
   const disiplinMax = Number(record.disiplin) > 5 ? 10 : 5;
   const components = [
-    { label: 'Kinerja', desc: 'Hasil Penilaian Kinerja (SKP)', value: Number(record.kinerja) || 0, max: 30 },
-    { label: 'Disiplin', desc: 'Riwayat Hukuman Disiplin', value: Number(record.disiplin) || 0, max: disiplinMax },
-    { label: 'Kompetensi', desc: 'Pengembangan Kompetensi', value: Number(record.kompetensi) || 0, max: 40 },
-    { label: 'Kualifikasi', desc: 'Kualifikasi Pendidikan', value: Number(record.kualifikasi) || 0, max: 25 },
+    { label: 'Kinerja', value: Number(record.kinerja) || 0, max: 30 },
+    { label: 'Disiplin', value: Number(record.disiplin) || 0, max: disiplinMax },
+    { label: 'Kompetensi', value: Number(record.kompetensi) || 0, max: 40 },
+    { label: 'Kualifikasi', value: Number(record.kualifikasi) || 0, max: 25 },
   ];
 
-  // SVG circular gauge geometry
-  const gaugeRadius = 46;
+  // Clean SVG circular score ring geometry
+  const gaugeRadius = 48;
   const gaugeCircumference = 2 * Math.PI * gaugeRadius;
   const gaugeOffset = gaugeCircumference * (1 - totalScore / 100);
 
-  // Share text summary
   const summaryText = [
-    `Hasil Indeks Profesionalitas ASN (IP-ASN) ${periodeLabel}`,
-    `Kantor Kementerian Agama Kabupaten Gunungkidul`,
+    `Hasil IP-ASN ${periodeLabel}`,
+    `Kankemenag Kab. Gunungkidul`,
     ``,
     `Nama: ${record.nama}${record.golongan ? ` (${record.golongan})` : ''}`,
     showNip ? `NIP: ${displayNip}` : null,
-    `Jabatan: ${record.jabatan}`,
     `Unit Kerja: ${record.unitKerja}`,
     ``,
-    `Total Nilai IP-ASN: ${totalScore} / 100 (${kategori.label})`,
-    `• Kinerja: ${Number(record.kinerja) || 0} / 30`,
-    `• Disiplin: ${Number(record.disiplin) || 0} / ${disiplinMax}`,
-    `• Kompetensi: ${Number(record.kompetensi) || 0} / 40`,
-    `• Kualifikasi: ${Number(record.kualifikasi) || 0} / 25`,
-    ``,
-    `Status: Terverifikasi (Sudah Mengisi)`,
-    updatedText ? `Diperbarui: ${updatedText}` : null,
+    `Total Skor: ${totalScore} / 100 (${kategori.label})`,
+    `• Kinerja: ${Number(record.kinerja) || 0}/${30}`,
+    `• Disiplin: ${Number(record.disiplin) || 0}/${disiplinMax}`,
+    `• Kompetensi: ${Number(record.kompetensi) || 0}/${40}`,
+    `• Kualifikasi: ${Number(record.kualifikasi) || 0}/${25}`,
   ]
     .filter((line) => line !== null)
     .join('\n');
@@ -197,8 +196,7 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
 
   const ensureLogoReady = async () => {
     const img = logoImgRef.current;
-    if (!img) return;
-    if (img.complete) return;
+    if (!img || img.complete) return;
     await new Promise<void>((resolve) => {
       img.onload = () => resolve();
       img.onerror = () => resolve();
@@ -219,7 +217,6 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
     try {
       return await toPng(cardRef.current, baseOptions);
     } catch {
-      // Fallback bila stylesheet Google Fonts terkena pembatasan CORS browser
       return await toPng(cardRef.current, { ...baseOptions, skipFonts: true });
     }
   };
@@ -234,7 +231,7 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
       link.download = `Kartu_IP_ASN_${sanitizeFileName(record.nama)}_${periodeFileSuffix}.png`;
       link.href = dataUrl;
       link.click();
-      setActionSuccess('Gambar kartu berhasil diunduh.');
+      setActionSuccess('Gambar berhasil diunduh.');
     } catch {
       setActionError('Gagal membuat gambar kartu. Silakan coba lagi.');
     } finally {
@@ -255,7 +252,6 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
         img.onerror = () => reject(new Error('Gagal memuat pratinjau kartu.'));
       });
 
-      // Buat halaman PDF landscape A4 proporsional dengan margin elegan
       const pdf = new jsPDF({
         orientation: 'landscape',
         unit: 'mm',
@@ -264,7 +260,7 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
 
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
-      const margin = 12;
+      const margin = 16;
       const maxW = pageWidth - margin * 2;
       const maxH = pageHeight - margin * 2;
 
@@ -279,12 +275,12 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
       const offsetX = (pageWidth - renderW) / 2;
       const offsetY = (pageHeight - renderH) / 2;
 
-      pdf.setFillColor(246, 249, 247);
+      pdf.setFillColor(246, 248, 247);
       pdf.rect(0, 0, pageWidth, pageHeight, 'F');
       pdf.addImage(dataUrl, 'PNG', offsetX, offsetY, renderW, renderH, undefined, 'FAST');
 
       pdf.save(`Kartu_IP_ASN_${sanitizeFileName(record.nama)}_${periodeFileSuffix}.pdf`);
-      setActionSuccess('Dokumen PDF berhasil diunduh.');
+      setActionSuccess('PDF berhasil diunduh.');
     } catch {
       setActionError('Gagal membuat dokumen PDF. Silakan coba lagi.');
     } finally {
@@ -330,13 +326,12 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
         }
       }
 
-      // Fallback ke salin ringkasan bila browser tidak mendukung Web Share API
       await navigator.clipboard.writeText(summaryText);
       setCopied(true);
-      setActionSuccess('Ringkasan disalin — siap ditempel & dikirim.');
+      setActionSuccess('Ringkasan disalin.');
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setActionError('Fitur berbagi tidak tersedia di browser ini. Gunakan tombol WhatsApp atau Salin.');
+      setActionError('Gunakan tombol WhatsApp atau Salin untuk membagikan.');
     } finally {
       setExportingType(null);
     }
@@ -348,398 +343,93 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
     try {
       await navigator.clipboard.writeText(summaryText);
       setCopied(true);
-      setActionSuccess('Ringkasan hasil berhasil disalin ke papan klip.');
+      setActionSuccess('Ringkasan berhasil disalin.');
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setActionError('Gagal menyalin teks. Silakan pilih tombol WhatsApp atau Unduh.');
+      setActionError('Gagal menyalin ringkasan.');
     }
   };
 
   const isBusy = exportingType !== null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#011F14]/70 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-5 bg-[#011D12]/70 backdrop-blur-sm animate-in fade-in duration-200"
+      style={{
+        height: '100dvh',
+        paddingTop: 'max(0.625rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))',
+      }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={`Kartu Hasil IP ASN ${record.nama}`}
+      aria-label={`Kartu Hasil IP-ASN ${record.nama}`}
     >
       <div
-        className="w-full max-w-[780px] my-auto bg-white rounded-3xl shadow-2xl border border-[#D4AF37]/40 overflow-hidden flex flex-col max-h-[95vh] animate-in zoom-in-95 duration-200"
+        className="w-full max-w-[700px] max-h-[min(92dvh,840px)] bg-white rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Modal Bar (tidak ikut tercetak ke gambar/PDF) */}
-        <div className="flex items-center justify-between px-5 sm:px-6 py-3.5 bg-[#012E1D] text-white border-b border-[#D4AF37]/40 shrink-0">
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
-              Kartu Hasil Pengisian IP-ASN
-            </h2>
-            <p className="text-[11px] text-[#E6D49A] truncate">
-              Pratinjau resmi — siap diunduh sebagai gambar, PDF, atau dibagikan
-            </p>
-          </div>
+        {/* Minimal Modal Header */}
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 bg-white border-b border-slate-100 shrink-0">
+          <h2 className="text-sm font-extrabold tracking-tight text-slate-900">
+            Kartu Hasil IP-ASN
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0 ml-3"
-            aria-label="Tutup jendela hasil"
+            className="p-1.5 -mr-1 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+            aria-label="Tutup jendela"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Scrollable Certificate Preview Area */}
-        <div className="overflow-y-auto p-3.5 sm:p-6 bg-[#EEF3F0]">
-          {/* ====== AREA YANG DIEKSPOR KE PNG & PDF (full hex/rgba colors) ====== */}
+        {/* Scrollable Card Preview */}
+        <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 bg-[#F2F5F3]">
+          {/* ====== AREA EKSPOR PNG & PDF (full hex/rgba colors) ====== */}
           <div
             ref={cardRef}
             style={{
-              background: 'linear-gradient(145deg, #00472C 0%, #012B1B 52%, #003E27 100%)',
-              padding: '14px',
+              backgroundColor: '#FFFFFF',
               borderRadius: '20px',
-              boxShadow: '0 20px 50px rgba(1, 31, 20, 0.28)',
+              overflow: 'hidden',
+              border: '1px solid #DCE5DF',
+              boxShadow: '0 24px 60px rgba(1, 38, 24, 0.14)',
               fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif",
               color: '#0F172A',
-              position: 'relative',
-              overflow: 'hidden',
             }}
           >
-            {/* Outer Subtle Champagne Gold Line */}
+            {/* Elegant Minimal Emerald Header Band */}
             <div
+              className="px-5 py-4 sm:px-8 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4"
               style={{
-                border: '1.5px solid #D4AF37',
-                borderRadius: '14px',
-                background: 'linear-gradient(180deg, #FFFFFF 0%, #FCFEFC 62%, #F5F9F6 100%)',
-                padding: '24px 28px',
-                position: 'relative',
-                overflow: 'hidden',
+                background: 'linear-gradient(135deg, #004D30 0%, #012B1B 100%)',
+                borderBottom: '2.5px solid #D4AF37',
               }}
             >
-              {/* Delicate Inner Hairline Frame */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: '7px',
-                  border: '1px solid rgba(212, 175, 55, 0.36)',
-                  borderRadius: '10px',
-                  pointerEvents: 'none',
-                }}
-              />
-
-              {/* Subtle Corner Ornaments */}
-              {[
-                { top: '7px', left: '7px', rotate: '0deg' },
-                { top: '7px', right: '7px', rotate: '90deg' },
-                { bottom: '7px', right: '7px', rotate: '180deg' },
-                { bottom: '7px', left: '7px', rotate: '270deg' },
-              ].map((corner, i) => (
-                <svg
-                  key={i}
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  style={{
-                    position: 'absolute',
-                    top: corner.top,
-                    right: corner.right,
-                    bottom: corner.bottom,
-                    left: corner.left,
-                    transform: `rotate(${corner.rotate})`,
-                    pointerEvents: 'none',
-                  }}
-                >
-                  <path d="M1 12V3C1 1.895 1.895 1 3 1H12" stroke="#C9A227" strokeWidth="1.5" />
-                  <circle cx="5" cy="5" r="1.4" fill="#C9A227" />
-                </svg>
-              ))}
-
-              {/* Subtle Geometric Watermark Emblem */}
-              <svg
-                width="260"
-                height="260"
-                viewBox="0 0 200 200"
-                fill="none"
-                style={{
-                  position: 'absolute',
-                  right: '-55px',
-                  bottom: '-65px',
-                  opacity: 0.045,
-                  pointerEvents: 'none',
-                }}
-              >
-                <polygon points="100,10 124,76 190,100 124,124 100,190 76,124 10,100 76,76" fill="#004D30" />
-                <polygon points="100,28 118,82 172,100 118,118 100,172 82,118 28,100 82,82" stroke="#D4AF37" strokeWidth="2" />
-                <circle cx="100" cy="100" r="24" stroke="#004D30" strokeWidth="2" />
-              </svg>
-
-              {/* Institutional Header */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '16px',
-                  paddingBottom: '16px',
-                  borderBottom: '1px solid rgba(212, 175, 55, 0.45)',
-                  position: 'relative',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
-                  <div
-                    style={{
-                      width: '54px',
-                      height: '54px',
-                      borderRadius: '14px',
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid rgba(212, 175, 55, 0.5)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: '6px',
-                      flexShrink: 0,
-                      boxShadow: '0 4px 12px rgba(0, 77, 48, 0.08)',
-                    }}
-                  >
-                    <img
-                      ref={logoImgRef}
-                      src="/logo-kemenag.svg"
-                      alt="Logo Kementerian Agama"
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                      crossOrigin="anonymous"
-                    />
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        letterSpacing: '0.16em',
-                        textTransform: 'uppercase',
-                        color: '#9A781A',
-                        marginBottom: '2px',
-                      }}
-                    >
-                      Kementerian Agama Republik Indonesia
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '14px',
-                        fontWeight: 800,
-                        color: '#013220',
-                        lineHeight: 1.25,
-                      }}
-                    >
-                      Kantor Kementerian Agama Kabupaten Gunungkidul
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '11px',
-                        color: '#475569',
-                        marginTop: '2px',
-                      }}
-                    >
-                      Laporan Elektronik Indeks Profesionalitas ASN (IP-ASN)
-                    </div>
-                  </div>
-                </div>
-
-                {/* Period & Official Label */}
-                <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                  <div
-                    style={{
-                      fontSize: '9px',
-                      fontWeight: 700,
-                      letterSpacing: '0.15em',
-                      textTransform: 'uppercase',
-                      color: '#64748B',
-                    }}
-                  >
-                    Periode Penilaian
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '15px',
-                      fontWeight: 800,
-                      color: '#004D30',
-                      fontVariantNumeric: 'tabular-nums',
-                      lineHeight: 1.2,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {periodeLabel}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      color: '#047857',
-                      letterSpacing: '0.06em',
-                      textTransform: 'uppercase',
-                      marginTop: '2px',
-                    }}
-                  >
-                    Terverifikasi
-                  </div>
-                </div>
-              </div>
-
-              {/* Employee Identity + Hero Score Medallion */}
-              <div
-                className="flex flex-col sm:flex-row"
-                style={{
-                  gap: '20px',
-                  alignItems: 'stretch',
-                  paddingTop: '18px',
-                  paddingBottom: '18px',
-                  borderBottom: '1px solid #E2E8F0',
-                  position: 'relative',
-                }}
-              >
-                {/* Left: Identity */}
-                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                  <div
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      letterSpacing: '0.14em',
-                      textTransform: 'uppercase',
-                      color: '#64748B',
-                      marginBottom: '6px',
-                    }}
-                  >
-                    Diberikan kepada Aparatur Sipil Negara
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '21px',
-                      fontWeight: 800,
-                      color: '#0F172A',
-                      lineHeight: 1.2,
-                      letterSpacing: '-0.02em',
-                      marginBottom: '12px',
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    {record.nama}
-                  </div>
-
-                  {/* Clean Hairline Metadata Grid */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        gap: '10px',
-                        paddingBottom: '5px',
-                        borderBottom: '1px solid #F1F5F9',
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: '74px',
-                          flexShrink: 0,
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.06em',
-                          color: '#64748B',
-                        }}
-                      >
-                        NIP
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          color: '#1E293B',
-                          fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
-                        }}
-                      >
-                        {displayNip}
-                      </span>
-                      {record.golongan && (
-                        <span
-                          style={{
-                            fontSize: '10.5px',
-                            fontWeight: 700,
-                            color: '#92400E',
-                            marginLeft: 'auto',
-                            fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
-                          }}
-                        >
-                          Gol. {record.golongan}
-                        </span>
-                      )}
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        gap: '10px',
-                        paddingBottom: '5px',
-                        borderBottom: '1px solid #F1F5F9',
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: '74px',
-                          flexShrink: 0,
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.06em',
-                          color: '#64748B',
-                        }}
-                      >
-                        Jabatan
-                      </span>
-                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155', lineHeight: 1.35 }}>
-                        {record.jabatan || '-'}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
-                      <span
-                        style={{
-                          width: '74px',
-                          flexShrink: 0,
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.06em',
-                          color: '#64748B',
-                        }}
-                      >
-                        Unit Kerja
-                      </span>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: '#004D30', lineHeight: 1.35 }}>
-                        {record.unitKerja || '-'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right: Emerald & Gold Score Medallion */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                 <div
                   style={{
-                    width: '196px',
-                    flexShrink: 0,
-                    alignSelf: 'center',
-                    background: 'linear-gradient(155deg, #005436 0%, #012E1D 100%)',
-                    borderRadius: '16px',
-                    border: '1.5px solid #D4AF37',
-                    padding: '16px 14px',
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '11px',
+                    backgroundColor: '#FFFFFF',
                     display: 'flex',
-                    flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    textAlign: 'center',
-                    boxShadow: '0 10px 24px rgba(1, 46, 29, 0.22)',
+                    padding: '5px',
+                    flexShrink: 0,
                   }}
                 >
+                  <img
+                    ref={logoImgRef}
+                    src="/logo-kemenag.svg"
+                    alt="Logo Kementerian Agama"
+                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                    crossOrigin="anonymous"
+                  />
+                </div>
+                <div style={{ minWidth: 0 }}>
                   <div
                     style={{
                       fontSize: '9px',
@@ -747,203 +437,312 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
                       letterSpacing: '0.16em',
                       textTransform: 'uppercase',
                       color: '#E9C968',
-                      marginBottom: '6px',
+                      marginBottom: '1px',
                     }}
                   >
-                    Skor Total IP-ASN
+                    Kementerian Agama RI
                   </div>
-
-                  {/* Pure SVG Radial Score Ring */}
-                  <div style={{ position: 'relative', width: '110px', height: '110px', marginBottom: '6px' }}>
-                    <svg width="110" height="110" viewBox="0 0 110 110" style={{ transform: 'rotate(-90deg)' }}>
-                      <circle
-                        cx="55"
-                        cy="55"
-                        r={gaugeRadius}
-                        fill="none"
-                        stroke="rgba(255,255,255,0.14)"
-                        strokeWidth="7"
-                      />
-                      <circle
-                        cx="55"
-                        cy="55"
-                        r={gaugeRadius}
-                        fill="none"
-                        stroke={kategori.ring}
-                        strokeWidth="7"
-                        strokeLinecap="round"
-                        strokeDasharray={gaugeCircumference}
-                        strokeDashoffset={gaugeOffset}
-                      />
-                    </svg>
-                    <div
-                      style={{
-                        position: 'absolute',
-                        inset: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: '34px',
-                          fontWeight: 800,
-                          color: '#FFFFFF',
-                          lineHeight: 1,
-                          fontVariantNumeric: 'tabular-nums',
-                          letterSpacing: '-0.03em',
-                        }}
-                      >
-                        {totalScore}
-                      </span>
-                      <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.68)', marginTop: '2px' }}>
-                        dari 100
-                      </span>
-                    </div>
-                  </div>
-
                   <div
                     style={{
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      letterSpacing: '0.06em',
-                      textTransform: 'uppercase',
-                      color: '#012E1D',
-                      backgroundColor: '#E9C968',
-                      padding: '3px 12px',
-                      borderRadius: '999px',
+                      fontSize: '13.5px',
+                      fontWeight: 700,
+                      color: '#FFFFFF',
+                      lineHeight: 1.25,
                     }}
                   >
-                    {kategori.label}
+                    Kankemenag Kab. Gunungkidul
                   </div>
                 </div>
               </div>
 
-              {/* 4 Komponen Penilaian Breakdown */}
-              <div style={{ paddingTop: '16px', paddingBottom: '16px', position: 'relative' }}>
+              <div
+                className="self-start sm:self-auto"
+                style={{
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  letterSpacing: '0.02em',
+                  color: '#F5E7B2',
+                  whiteSpace: 'nowrap',
+                  padding: '4px 12px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(233, 201, 104, 0.42)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                }}
+              >
+                {periodeLabel}
+              </div>
+            </div>
+
+            {/* Crisp Airy Identity & Score Body */}
+            <div
+              className="px-5 py-6 sm:px-8 sm:py-8 flex flex-col sm:flex-row sm:items-center gap-6 sm:gap-8"
+              style={{ backgroundColor: '#FFFFFF' }}
+            >
+              {/* Left: Employee Identity */}
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div
                   style={{
                     fontSize: '10px',
                     fontWeight: 700,
-                    letterSpacing: '0.14em',
+                    letterSpacing: '0.15em',
                     textTransform: 'uppercase',
-                    color: '#64748B',
-                    marginBottom: '10px',
+                    color: '#9A781A',
+                    marginBottom: '8px',
                   }}
                 >
-                  Rincian Komponen Penilaian
+                  Indeks Profesionalisme ASN
                 </div>
 
                 <div
-                  className="grid grid-cols-1 sm:grid-cols-2"
-                  style={{ gap: '10px' }}
+                  className="text-[20px] sm:text-[23px]"
+                  style={{
+                    fontWeight: 800,
+                    color: '#0F172A',
+                    lineHeight: 1.2,
+                    letterSpacing: '-0.02em',
+                    wordBreak: 'break-word',
+                    marginBottom: '10px',
+                  }}
                 >
-                  {components.map((comp) => {
-                    const pct = Math.max(0, Math.min(100, (comp.value / comp.max) * 100));
-                    return (
-                      <div
-                        key={comp.label}
-                        style={{
-                          backgroundColor: '#FFFFFF',
-                          border: '1px solid #E2E8F0',
-                          borderRadius: '10px',
-                          padding: '10px 13px',
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'baseline',
-                            justifyContent: 'space-between',
-                            gap: '8px',
-                            marginBottom: '5px',
-                          }}
-                        >
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>
-                              {comp.label}
-                            </div>
-                            <div style={{ fontSize: '10px', color: '#64748B' }}>
-                              {comp.desc}
-                            </div>
-                          </div>
-                          <div
-                            style={{
-                              fontSize: '15px',
-                              fontWeight: 800,
-                              color: '#004D30',
-                              fontVariantNumeric: 'tabular-nums',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {comp.value}
-                            <span style={{ fontSize: '10.5px', fontWeight: 500, color: '#94A3B8' }}>
-                              {' '}
-                              / {comp.max}
-                            </span>
-                          </div>
-                        </div>
-                        <div
-                          style={{
-                            height: '5px',
-                            width: '100%',
-                            backgroundColor: '#EDF2F7',
-                            borderRadius: '999px',
-                            overflow: 'hidden',
-                          }}
-                        >
-                          <div
-                            style={{
-                              height: '100%',
-                              width: `${pct}%`,
-                              background: 'linear-gradient(90deg, #006640 0%, #C9A227 100%)',
-                              borderRadius: '999px',
-                            }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {record.nama}
                 </div>
+
+                <div
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#475569',
+                    fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
+                    marginBottom: '10px',
+                  }}
+                >
+                  {displayNip}
+                  {record.golongan ? (
+                    <span style={{ color: '#94A3B8', fontWeight: 500 }}>
+                      {'  '}·{'  '}
+                      <span style={{ color: '#92400E', fontWeight: 700 }}>{record.golongan}</span>
+                    </span>
+                  ) : null}
+                </div>
+
+                <div
+                  style={{
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    color: '#004D30',
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {record.unitKerja}
+                </div>
+
+                {record.jabatan && (
+                  <div
+                    style={{
+                      fontSize: '11.5px',
+                      color: '#64748B',
+                      lineHeight: 1.4,
+                      marginTop: '3px',
+                    }}
+                  >
+                    {record.jabatan}
+                  </div>
+                )}
               </div>
 
-              {/* Footer Band */}
+              {/* Right: Sculptural Modern Score Ring */}
               <div
                 style={{
                   display: 'flex',
-                  flexWrap: 'wrap',
+                  flexDirection: 'column',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '8px',
-                  paddingTop: '12px',
-                  borderTop: '1px solid rgba(212, 175, 55, 0.42)',
-                  position: 'relative',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  paddingTop: '4px',
                 }}
               >
-                <div style={{ fontSize: '10.5px', color: '#475569' }}>
-                  <span style={{ fontWeight: 700, color: '#004D30' }}>Status Pengisian:</span>{' '}
-                  Sudah Mengisi
-                  {updatedText && (
-                    <>
-                      <span style={{ margin: '0 6px', color: '#CBD5E1' }}>•</span>
-                      <span>Diperbarui {updatedText}</span>
-                    </>
-                  )}
+                <div style={{ position: 'relative', width: '126px', height: '126px' }}>
+                  <svg
+                    width="126"
+                    height="126"
+                    viewBox="0 0 126 126"
+                    style={{ transform: 'rotate(-90deg)' }}
+                  >
+                    {/* Delicate Gold Outer Hairline */}
+                    <circle
+                      cx="63"
+                      cy="63"
+                      r="58"
+                      fill="none"
+                      stroke="rgba(212, 175, 55, 0.28)"
+                      strokeWidth="1"
+                    />
+                    {/* Track */}
+                    <circle
+                      cx="63"
+                      cy="63"
+                      r={gaugeRadius}
+                      fill="none"
+                      stroke="#ECF1EE"
+                      strokeWidth="7.5"
+                    />
+                    {/* Progress Arc */}
+                    <circle
+                      cx="63"
+                      cy="63"
+                      r={gaugeRadius}
+                      fill="none"
+                      stroke={kategori.ring}
+                      strokeWidth="7.5"
+                      strokeLinecap="round"
+                      strokeDasharray={gaugeCircumference}
+                      strokeDashoffset={gaugeOffset}
+                    />
+                  </svg>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: '38px',
+                        fontWeight: 800,
+                        color: '#013220',
+                        lineHeight: 1,
+                        fontVariantNumeric: 'tabular-nums',
+                        letterSpacing: '-0.04em',
+                      }}
+                    >
+                      {totalScore}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 600,
+                        color: '#94A3B8',
+                        marginTop: '3px',
+                        letterSpacing: '0.04em',
+                      }}
+                    >
+                      / 100
+                    </span>
+                  </div>
                 </div>
-                <div style={{ fontSize: '10px', color: '#64748B', fontStyle: 'italic' }}>
-                  Sistem Pelaporan IP-ASN • Kankemenag Kab. Gunungkidul
+
+                <div
+                  style={{
+                    marginTop: '10px',
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: kategori.badgeText,
+                    backgroundColor: kategori.badgeBg,
+                    border: `1px solid ${kategori.badgeBorder}`,
+                    padding: '3px 12px',
+                    borderRadius: '999px',
+                  }}
+                >
+                  {kategori.label}
                 </div>
               </div>
+            </div>
+
+            {/* Minimal 4-Component Score Strip */}
+            <div
+              className="grid grid-cols-2 sm:grid-cols-4 px-5 py-4 sm:px-8 sm:py-5 gap-4 sm:gap-5"
+              style={{
+                backgroundColor: '#F8FAF9',
+                borderTop: '1px solid #E5ECE8',
+              }}
+            >
+              {components.map((comp) => {
+                const pct = Math.max(0, Math.min(100, (comp.value / comp.max) * 100));
+                return (
+                  <div key={comp.label}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        justifyContent: 'space-between',
+                        marginBottom: '6px',
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 600,
+                          color: '#64748B',
+                          letterSpacing: '0.02em',
+                        }}
+                      >
+                        {comp.label}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '14px',
+                          fontWeight: 800,
+                          color: '#013220',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {comp.value}
+                        <span style={{ fontSize: '10px', fontWeight: 500, color: '#94A3B8' }}>
+                          /{comp.max}
+                        </span>
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        height: '3.5px',
+                        width: '100%',
+                        backgroundColor: '#E2E8F0',
+                        borderRadius: '999px',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${pct}%`,
+                          background: 'linear-gradient(90deg, #006640 0%, #C9A227 100%)',
+                          borderRadius: '999px',
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Quiet Minimal Footer */}
+            <div
+              className="px-5 py-3 sm:px-8 flex items-center justify-between gap-2"
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderTop: '1px solid #EEF2F0',
+                fontSize: '10px',
+                color: '#94A3B8',
+              }}
+            >
+              <span>{updatedText || 'Tercatat'}</span>
+              <span style={{ letterSpacing: '0.06em', textTransform: 'uppercase', fontWeight: 600 }}>
+                IP-ASN · Gunungkidul
+              </span>
             </div>
           </div>
           {/* ====== END AREA EKSPOR ====== */}
 
-          {/* Status Feedback Banner */}
+          {/* Status Feedback */}
           {(actionError || actionSuccess) && (
             <div
-              className={`mt-3 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
+              className={`mt-3 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
                 actionError
                   ? 'bg-rose-50 text-rose-800 border-rose-200'
                   : 'bg-emerald-50 text-emerald-900 border-emerald-200'
@@ -959,21 +758,20 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
           )}
         </div>
 
-        {/* Action Toolbar (Download & Share) */}
-        <div className="px-4 sm:px-6 py-4 bg-white border-t border-slate-200 shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            {/* Primary Export Actions */}
-            <div className="flex flex-wrap items-center gap-2">
+        {/* Action Toolbar */}
+        <div className="px-3.5 sm:px-6 py-3 sm:py-3.5 bg-white border-t border-slate-100 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
               <button
                 type="button"
                 onClick={handleDownloadPng}
                 disabled={isBusy}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#004D30] hover:bg-[#003A24] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-[#004D30] hover:bg-[#003A24] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {exportingType === 'png' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 ) : (
-                  <Download className="w-4 h-4 text-[#E9C968]" />
+                  <Download className="w-4 h-4 text-[#E9C968] shrink-0" />
                 )}
                 <span>Unduh Gambar</span>
               </button>
@@ -982,29 +780,28 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={isBusy}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-[#6F530B] border border-[#D4AF37]/60 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-[#6F530B] border border-[#D4AF37]/60 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {exportingType === 'pdf' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 ) : (
-                  <FileText className="w-4 h-4 text-[#9A781A]" />
+                  <FileText className="w-4 h-4 text-[#9A781A] shrink-0" />
                 )}
                 <span>Unduh PDF</span>
               </button>
             </div>
 
-            {/* Share Actions */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-3 sm:flex sm:items-center gap-2">
               <button
                 type="button"
                 onClick={handleShare}
                 disabled={isBusy}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {exportingType === 'share' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                 ) : (
-                  <Share2 className="w-3.5 h-3.5 text-slate-600" />
+                  <Share2 className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                 )}
                 <span>Bagikan</span>
               </button>
@@ -1013,27 +810,25 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
-                title="Kirim ringkasan melalui WhatsApp"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
               >
-                <MessageCircle className="w-3.5 h-3.5" />
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>WhatsApp</span>
               </a>
 
               <button
                 type="button"
                 onClick={handleCopySummary}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
-                title="Salin ringkasan hasil"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
               >
                 {copied ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span className="text-emerald-700">Tersalin</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5 text-slate-500" />
+                    <Copy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                     <span>Salin</span>
                   </>
                 )}
@@ -1041,9 +836,8 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
             </div>
           </div>
 
-          {/* Optional secondary links row */}
           {(record.link_bukti || (isAdmin && onEditAsAdmin)) && (
-            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
               {record.link_bukti ? (
                 <a
                   href={record.link_bukti}
@@ -1075,6 +869,7 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

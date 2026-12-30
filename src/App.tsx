@@ -210,10 +210,10 @@ export default function App() {
         <AnimatePresence mode="wait">
           <motion.div
             key={activeMenu}
-            initial={{ opacity: 0, y: 18, filter: 'blur(3px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -14, filter: 'blur(2px)' }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
             className="w-full"
           >
             {activeMenu === 'input' && (
