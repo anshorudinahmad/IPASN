@@ -656,7 +656,7 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
                           >
                             <Award className="w-4 h-4" />
                           </button>
-                          {record.link_bukti && (
+                          {isAdmin && record.link_bukti && (
                             <a
                               href={record.link_bukti}
                               target="_blank"

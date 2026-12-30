@@ -836,7 +836,7 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
             </div>
           </div>
 
-          {(record.link_bukti || (isAdmin && onEditAsAdmin)) && (
+          {isAdmin && (record.link_bukti || onEditAsAdmin) && (
             <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
               {record.link_bukti ? (
                 <a
@@ -852,7 +852,7 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
                 <span />
               )}
 
-              {isAdmin && onEditAsAdmin && (
+              {onEditAsAdmin && (
                 <button
                   type="button"
                   onClick={() => {
