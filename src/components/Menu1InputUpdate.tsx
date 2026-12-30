@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { ConfirmationModal } from './ConfirmationModal';
 import { HeroBanner } from './HeroBanner';
+import { IPASNResultModal } from './IPASNResultModal';
 import { cariNIP, isRecordSudah, normalizeNip } from '../services/sheetsService';
 
 interface Menu1InputUpdateProps {
@@ -98,6 +99,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [uploadStatusText, setUploadStatusText] = useState('Mengunggah file ke server...');
   const [showExampleLightbox, setShowExampleLightbox] = useState(false);
+  const [showResultModal, setShowResultModal] = useState(false);
 
   // Admin unlock modal states (for editing already-filled records)
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -197,6 +199,10 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
           setKinerja(Math.min(30, Math.max(0, Number(found.kinerja) || 0)));
           setDisiplin(Math.min(5, Math.max(0, Number(found.disiplin) || 0)));
           setLinkBukti(found.link_bukti || '');
+          // Otomatis tampilkan popup kartu hasil bagi pegawai (non-admin) yang sudah mengisi
+          if (!isAdmin) {
+            setShowResultModal(true);
+          }
         } else {
           // Default untuk isian baru
           setKualifikasi(15);
@@ -539,14 +545,26 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                   )}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] text-emerald-900 bg-white/90 px-3 py-1 rounded-lg border border-emerald-300">
-                <span>Kinerja: <strong>{searchedRecord.kinerja}</strong>/30</span>
-                <span>•</span>
-                <span>Disiplin: <strong>{searchedRecord.disiplin}</strong>/5</span>
-                <span>•</span>
-                <span>Kompetensi: <strong>{searchedRecord.kompetensi}</strong>/40</span>
-                <span>•</span>
-                <span>Kualifikasi: <strong>{searchedRecord.kualifikasi}</strong>/25</span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] text-emerald-900 bg-white/90 px-3 py-1.5 rounded-lg border border-emerald-300">
+                  <span>Kinerja: <strong>{searchedRecord.kinerja}</strong>/30</span>
+                  <span>•</span>
+                  <span>Disiplin: <strong>{searchedRecord.disiplin}</strong>/5</span>
+                  <span>•</span>
+                  <span>Kompetensi: <strong>{searchedRecord.kompetensi}</strong>/40</span>
+                  <span>•</span>
+                  <span>Kualifikasi: <strong>{searchedRecord.kualifikasi}</strong>/25</span>
+                </div>
+                {!isLockedForUser && (
+                  <button
+                    type="button"
+                    onClick={() => setShowResultModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#004D30] hover:bg-[#003A24] text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Award className="w-3.5 h-3.5 text-[#E9C968]" />
+                    <span>Kartu Hasil</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -575,10 +593,18 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={onNavigateToRekap}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#006640] to-[#014d31] hover:from-[#005233] hover:to-[#013b26] text-white text-xs font-bold shadow-md shadow-emerald-950/15 transition-all cursor-pointer"
+              onClick={() => setShowResultModal(true)}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#004D30] to-[#013220] hover:from-[#003E27] hover:to-[#012618] text-white text-xs font-bold shadow-md shadow-emerald-950/20 border border-[#D4AF37]/50 transition-all cursor-pointer"
             >
-              <BarChart3 className="w-3.5 h-3.5 text-amber-300" />
+              <Award className="w-3.5 h-3.5 text-[#E9C968]" />
+              <span>Lihat Kartu Hasil</span>
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateToRekap}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#004D30] border border-emerald-300 text-xs font-bold transition-colors cursor-pointer"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-[#006640]" />
               <span>Lihat Rekapitulasi</span>
             </button>
             <button
@@ -1196,6 +1222,15 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
           </div>
         </div>
       )}
+
+      {/* Popup Kartu Hasil IP-ASN (Unduh Gambar/PDF & Bagikan) */}
+      <IPASNResultModal
+        isOpen={showResultModal && !!searchedRecord && isSearchedFilled}
+        record={searchedRecord}
+        showNip={true}
+        isAdmin={isAdmin}
+        onClose={() => setShowResultModal(false)}
+      />
     </div>
   );
 };

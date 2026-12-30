@@ -354,7 +354,7 @@ export const cariNIP = async (
             status: isSudah ? 'Sudah' : 'Belum',
             link_bukti: String(link_bukti || '').trim(),
             file_name: String(file_name || '').trim(),
-            periode: String(recordData.periode || localFound?.periode || '2026-TW').trim(),
+            periode: String(recordData.periode || localFound?.periode || 'Triwulan IV 2026').trim(),
             lastUpdated:
               recordData.lastUpdated || recordData.timestamp || undefined,
           };
@@ -758,7 +758,7 @@ export const submitData = async (
       totalIP: totalScore,
       status: totalScore > 0 ? 'Sudah' : 'Belum',
       lastUpdated: nowStr,
-      periode: record.periode || '2026-TW',
+      periode: record.periode || 'Triwulan IV 2026',
       link_bukti: effectiveLinkBukti || record.link_bukti,
       file_name: file_name || record.file_name,
       file_mime: file_mime || record.file_mime,
@@ -1160,7 +1160,7 @@ export const fetchSpreadsheetData = async (): Promise<{
       const golongan = getCellText(c[masterMapCols.golongan]) || undefined;
       const jabatan = getCellText(c[masterMapCols.jabatan]) || 'Pegawai ASN';
       const unitKerja = getCellText(c[masterMapCols.unitKerja]) || 'Kankemenag Kab. Gunungkidul';
-      const periode = getCellText(c[masterMapCols.periode]) || '2026-TW';
+      const periode = getCellText(c[masterMapCols.periode]) || 'Triwulan IV 2026';
 
       const scoreEntry = scoresByNip.get(nip);
       const rawKual = scoreEntry ? scoreEntry.kualifikasi : getCellNumber(c[masterMapCols.kualifikasi]);
@@ -1219,7 +1219,7 @@ export const fetchSpreadsheetData = async (): Promise<{
         disiplin: scoreEntry.disiplin,
         totalIP: scoreEntry.totalIP,
         status: 'Sudah',
-        periode: fallbackInfo?.periode || '2026-TW',
+        periode: fallbackInfo?.periode || 'Triwulan IV 2026',
         lastUpdated: scoreEntry.timestamp,
         link_bukti: scoreEntry.link_bukti,
       });
