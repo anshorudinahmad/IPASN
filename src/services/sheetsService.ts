@@ -966,7 +966,7 @@ const resolveMasterColumnMap = (labels: string[]): MasterColumnMap => {
     nama: findIdx([/\bnama\b/], 1),
     golongan: findIdx([/\bgolongan\b/, /\bpangkat\b/], 2),
     jabatan: findIdx([/\bjabatan\b/], 3),
-    unitKerja: findIdx([/unit\s*kerja/, /satker/, /\bunit\b/], 4),
+    unitKerja: findIdx([/^unit\s*kerja$/, /unit\s*kerja/, /satker/, /\bunit\b/], 4),
     kualifikasi: findIdx([/kualifikasi/], 5),
     kompetensi: findIdx([/kompetensi/], 6),
     kinerja: findIdx([/kinerja/], 7),
@@ -1159,7 +1159,9 @@ export const fetchSpreadsheetData = async (): Promise<{
       const nama = getCellText(c[masterMapCols.nama]) || 'Pegawai ASN';
       const golongan = getCellText(c[masterMapCols.golongan]) || undefined;
       const jabatan = getCellText(c[masterMapCols.jabatan]) || 'Pegawai ASN';
-      const unitKerja = getCellText(c[masterMapCols.unitKerja]) || 'Kankemenag Kab. Gunungkidul';
+      const unitKerja =
+        getCellText(c[masterMapCols.unitKerja]).replace(/\s+/g, ' ').trim() ||
+        'Kankemenag Kab. Gunungkidul';
       const periode = getCellText(c[masterMapCols.periode]) || 'Triwulan IV 2026';
 
       const scoreEntry = scoresByNip.get(nip);

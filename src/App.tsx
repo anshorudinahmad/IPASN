@@ -234,6 +234,7 @@ export default function App() {
                 asnList={asnList}
                 onEditInInput={handleNavigateToInput}
                 onDeleteRecord={handleDeleteRecord}
+                onRefreshData={loadData}
                 isAdmin={isAdmin}
                 onAdminLogin={handleAdminLogin}
                 onAdminLogout={handleAdminLogout}

@@ -3,12 +3,14 @@ import { ASNRecord } from '../types';
 import { isRecordSudah } from '../services/sheetsService';
 import { Menu3Daftar } from './Menu3Daftar';
 import { Menu4RekapBelum } from './Menu4RekapBelum';
-import { ClipboardList, Building, Clock, CheckCircle2 } from 'lucide-react';
+import { RekapExportModal } from './RekapExportModal';
+import { ClipboardList, Building, Clock, CheckCircle2, Printer } from 'lucide-react';
 
 interface RekapitulasiPengisianProps {
   asnList: ASNRecord[];
   onEditInInput: (nip: string) => void;
   onDeleteRecord: (record: ASNRecord) => Promise<boolean>;
+  onRefreshData?: () => void;
   isAdmin: boolean;
   onAdminLogin: (password: string) => boolean;
   onAdminLogout: () => void;
@@ -20,17 +22,21 @@ export const RekapitulasiPengisian: React.FC<RekapitulasiPengisianProps> = ({
   asnList,
   onEditInInput,
   onDeleteRecord,
+  onRefreshData,
   isAdmin,
   onAdminLogin,
   onAdminLogout,
 }) => {
   const [activeTab, setActiveTab] = useState<SubTab>('sudah');
+  const [showExportModal, setShowExportModal] = useState(false);
 
   const stats = useMemo(() => {
     const totalASN = asnList.length;
     const totalSudah = asnList.filter((a) => isRecordSudah(a)).length;
     const totalBelum = Math.max(0, totalASN - totalSudah);
-    const totalUnit = new Set(asnList.map((a) => a.unitKerja)).size;
+    const totalUnit = new Set(
+      asnList.map((a) => a.unitKerja.replace(/\s+/g, ' ').trim())
+    ).size;
     const persentase = totalASN > 0 ? Math.round((totalSudah / totalASN) * 100) : 0;
     return { totalASN, totalSudah, totalBelum, totalUnit, persentase };
   }, [asnList]);
@@ -84,20 +90,6 @@ export const RekapitulasiPengisian: React.FC<RekapitulasiPengisianProps> = ({
               Pantau daftar pegawai yang sudah mengisi, rekapitulasi capaian per unit kerja, serta daftar pegawai yang belum mengisi dalam satu bagian terpadu.
             </p>
           </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="px-4 py-3 rounded-2xl bg-white/75 backdrop-blur-md border border-emerald-900/10 shadow-sm text-center min-w-[116px]">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
-                Capaian Total
-              </div>
-              <div className="text-2xl font-black text-[#006640] font-mono leading-tight mt-0.5">
-                {stats.persentase}%
-              </div>
-              <div className="text-[11px] font-semibold text-slate-600 font-mono">
-                {stats.totalSudah} / {stats.totalASN} ASN
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -115,7 +107,12 @@ export const RekapitulasiPengisian: React.FC<RekapitulasiPengisianProps> = ({
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                if (tab.id === 'rekap' && onRefreshData) {
+                  onRefreshData();
+                }
+              }}
               className={`flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-gradient-to-r from-[#006640] to-[#014d31] text-white shadow-md shadow-emerald-950/20 ring-1 ring-amber-300/40'
@@ -136,6 +133,15 @@ export const RekapitulasiPengisian: React.FC<RekapitulasiPengisianProps> = ({
             </button>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => setShowExportModal(true)}
+          className="ml-auto shrink-0 inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-[#004D30] hover:bg-[#003A24] text-white text-xs sm:text-sm font-bold shadow-sm border border-[#D4AF37]/45 transition-colors whitespace-nowrap cursor-pointer"
+        >
+          <Printer className="w-4 h-4 text-[#E9C968] shrink-0" />
+          <span>Cetak &amp; Unduh</span>
+        </button>
       </div>
 
       {/* Tab Content */}
@@ -161,6 +167,15 @@ export const RekapitulasiPengisian: React.FC<RekapitulasiPengisianProps> = ({
           />
         )}
       </div>
+
+      {/* Modal Cetak & Unduh Data Rekapitulasi */}
+      <RekapExportModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        asnList={asnList}
+        defaultReportType={activeTab}
+        isAdmin={isAdmin}
+      />
     </div>
   );
 };

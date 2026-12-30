@@ -52,7 +52,7 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedUnit, setSelectedUnit] = useState('Semua');
-  const [sortBy, setSortBy] = useState<'score-desc' | 'score-asc' | 'name-asc'>('score-desc');
+  const [sortBy, setSortBy] = useState<'score-desc' | 'score-asc' | 'name-asc' | 'unit-asc'>('score-desc');
   
   // Pilihan tampilan: 25, 50, 100, dan Semua
   const [pageSize, setPageSize] = useState<number | 'all'>(25);
@@ -122,7 +122,15 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
       .sort((a, b) => {
         if (sortBy === 'score-desc') return b.totalIP - a.totalIP;
         if (sortBy === 'score-asc') return a.totalIP - b.totalIP;
-        return a.nama.localeCompare(b.nama);
+        if (sortBy === 'unit-asc') {
+          const unitCmp = a.unitKerja.localeCompare(b.unitKerja, 'id', {
+            numeric: true,
+            sensitivity: 'base',
+          });
+          if (unitCmp !== 0) return unitCmp;
+          return a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' });
+        }
+        return a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' });
       });
   }, [filledList, searchTerm, selectedUnit, sortBy, isAdmin]);
 
@@ -142,9 +150,11 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
     return sortedAndFiltered.slice(start, start + pageSize);
   }, [sortedAndFiltered, currentPage, pageSize]);
 
-  // List of all unit kerja
+  // List of all unit kerja (sorted naturally A-Z)
   const unitOptions = useMemo(() => {
-    const units = Array.from(new Set(filledList.map((a) => a.unitKerja)));
+    const units = Array.from(new Set(filledList.map((a) => a.unitKerja))).sort((a, b) =>
+      a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' })
+    );
     return ['Semua', ...units];
   }, [filledList]);
 
@@ -522,6 +532,7 @@ export const Menu3Daftar: React.FC<Menu3DaftarProps> = ({
                 <option value="score-desc">Nilai IP Tertinggi</option>
                 <option value="score-asc">Nilai IP Terendah</option>
                 <option value="name-asc">Nama Pegawai (A-Z)</option>
+                <option value="unit-asc">Unit Kerja (A-Z)</option>
               </select>
             </div>
 
