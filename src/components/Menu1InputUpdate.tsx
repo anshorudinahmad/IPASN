@@ -597,7 +597,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                <span>Tahap 3: Instrumen IP ASN & Bukti Dukung</span>
+                <span>Instrumen IP ASN &amp; Bukti Dukung</span>
                 <Sparkles className="w-5 h-5 text-amber-500" />
               </h3>
               <p className="text-xs text-slate-500">
@@ -1067,7 +1067,7 @@ export const Menu1InputUpdate: React.FC<Menu1InputUpdateProps> = ({
                 ) : (
                   <>
                     <Save className="w-4 h-4 text-amber-300" />
-                    <span>Simpan & Masuk Dashboard</span>
+                    <span>SIMPAN</span>
                   </>
                 )}
                 <ChevronRight className="w-4 h-4" />
