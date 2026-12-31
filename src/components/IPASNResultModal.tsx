@@ -1,17 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toPng } from 'html-to-image';
-import { jsPDF } from 'jspdf';
 import {
   X,
   Download,
-  FileText,
   Share2,
-  Copy,
   Check,
   Loader2,
   Edit3,
-  MessageCircle,
   ExternalLink,
   AlertCircle,
   Sun,
@@ -453,8 +449,7 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
       return 'light';
     }
   });
-  const [exportingType, setExportingType] = useState<'png' | 'pdf' | 'share' | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [exportingType, setExportingType] = useState<'png' | 'share' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
@@ -487,7 +482,6 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
     if (isOpen) {
       setActionError(null);
       setActionSuccess(null);
-      setCopied(false);
     }
   }, [isOpen, record?.nip]);
 
@@ -531,8 +525,6 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
   ]
     .filter((line) => line !== null)
     .join('\n');
-
-  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
 
   const ensureLogoReady = async () => {
     const img = logoImgRef.current;
@@ -579,59 +571,6 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
     }
   };
 
-  const handleDownloadPdf = async () => {
-    setActionError(null);
-    setActionSuccess(null);
-    setExportingType('pdf');
-    try {
-      const dataUrl = await captureCardPng();
-      const img = new Image();
-      img.src = dataUrl;
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('Gagal memuat pratinjau kartu.'));
-      });
-
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const margin = 18;
-      const maxW = pageWidth - margin * 2;
-      const maxH = pageHeight - margin * 2;
-
-      const aspect = img.naturalWidth / img.naturalHeight;
-      let renderW = maxW;
-      let renderH = renderW / aspect;
-      if (renderH > maxH) {
-        renderH = maxH;
-        renderW = renderH * aspect;
-      }
-
-      const offsetX = (pageWidth - renderW) / 2;
-      const offsetY = (pageHeight - renderH) / 2;
-
-      if (isDark) {
-        pdf.setFillColor(5, 29, 34);
-      } else {
-        pdf.setFillColor(238, 246, 250);
-      }
-      pdf.rect(0, 0, pageWidth, pageHeight, 'F');
-      pdf.addImage(dataUrl, 'PNG', offsetX, offsetY, renderW, renderH, undefined, 'FAST');
-
-      pdf.save(`Kartu_IP_ASN_${sanitizeFileName(record.nama)}_${periodeFileSuffix}.pdf`);
-      setActionSuccess('PDF berhasil diunduh.');
-    } catch {
-      setActionError('Gagal membuat dokumen PDF. Silakan coba lagi.');
-    } finally {
-      setExportingType(null);
-    }
-  };
-
   const handleShare = async () => {
     setActionError(null);
     setActionSuccess(null);
@@ -671,26 +610,11 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
       }
 
       await navigator.clipboard.writeText(summaryText);
-      setCopied(true);
-      setActionSuccess('Ringkasan disalin.');
-      setTimeout(() => setCopied(false), 2500);
+      setActionSuccess('Ringkasan disalin ke papan klip.');
     } catch {
-      setActionError('Gunakan tombol WhatsApp atau Salin untuk membagikan.');
+      setActionError('Perangkat belum mendukung fitur bagikan langsung. Silakan gunakan Unduh Gambar.');
     } finally {
       setExportingType(null);
-    }
-  };
-
-  const handleCopySummary = async () => {
-    setActionError(null);
-    setActionSuccess(null);
-    try {
-      await navigator.clipboard.writeText(summaryText);
-      setCopied(true);
-      setActionSuccess('Ringkasan berhasil disalin.');
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setActionError('Gagal menyalin ringkasan.');
     }
   };
 
@@ -1740,86 +1664,40 @@ export const IPASNResultModal: React.FC<IPASNResultModalProps> = ({
 
         {/* Action Toolbar */}
         <div className="px-3.5 sm:px-5 py-3 bg-white border-t border-slate-100 shrink-0">
-          <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadPng}
-                disabled={isBusy}
-                className={`min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                  isDark
-                    ? 'bg-[#0C3B31] hover:bg-[#082B24]'
-                    : 'bg-[#006E79] hover:bg-[#005861]'
-                }`}
-              >
-                {exportingType === 'png' ? (
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                ) : (
-                  <Download
-                    className={`w-4 h-4 shrink-0 ${isDark ? 'text-[#F2D675]' : 'text-[#B7E7EC]'}`}
-                  />
-                )}
-                <span>Unduh Gambar</span>
-              </button>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              disabled={isBusy}
+              className={`min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                isDark
+                  ? 'bg-[#0C3B31] hover:bg-[#082B24]'
+                  : 'bg-[#006E79] hover:bg-[#005861]'
+              }`}
+            >
+              {exportingType === 'png' ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <Download
+                  className={`w-4 h-4 shrink-0 ${isDark ? 'text-[#F2D675]' : 'text-[#B7E7EC]'}`}
+                />
+              )}
+              <span>Unduh Gambar</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={isBusy}
-                className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-[#EAF5F7] hover:bg-[#D8EDF1] text-[#005660] border border-[#007C88]/30 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {exportingType === 'pdf' ? (
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                ) : (
-                  <FileText className="w-4 h-4 text-[#006E79] shrink-0" />
-                )}
-                <span>Unduh PDF</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={handleShare}
-                disabled={isBusy}
-                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {exportingType === 'share' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                ) : (
-                  <Share2 className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                )}
-                <span>Bagikan</span>
-              </button>
-
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
-              >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>WhatsApp</span>
-              </a>
-
-              <button
-                type="button"
-                onClick={handleCopySummary}
-                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                    <span className="text-teal-700">Tersalin</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>Salin</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleShare}
+              disabled={isBusy}
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200/80 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {exportingType === 'share' ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <Share2 className="w-4 h-4 text-slate-600 shrink-0" />
+              )}
+              <span>Bagikan</span>
+            </button>
           </div>
 
           {isAdmin && (record.link_bukti || onEditAsAdmin) && (
