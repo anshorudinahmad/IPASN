@@ -3,18 +3,15 @@ import { ActiveMenu, ASNRecord } from './types';
 import { Navbar } from './components/Navbar';
 import { Menu1InputUpdate } from './components/Menu1InputUpdate';
 import { RekapitulasiPengisian } from './components/RekapitulasiPengisian';
-import { SheetsModal } from './components/SheetsModal';
 import { KemenagLogo } from './components/KemenagLogo';
 import { 
   fetchSpreadsheetData, 
   submitData,
   deleteIPASNRecord,
   isRecordSudah,
-  normalizeNip,
-  SyncStatus,
-  SHEET_NAME 
+  normalizeNip
 } from './services/sheetsService';
-import { CheckCircle2, AlertCircle, Zap, ExternalLink } from 'lucide-react';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 export default function App() {
@@ -24,14 +21,6 @@ export default function App() {
   
   // Database Webhook & Sync state
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [showSheetsModal, setShowSheetsModal] = useState<boolean>(false);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>({
-    connected: true,
-    lastSynced: null,
-    sheetFound: true,
-    rowCount: 0,
-    mode: 'webhook',
-  });
 
   // Admin mode state (unified across Menu 1, Menu 2, and Menu 3)
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
@@ -40,7 +29,8 @@ export default function App() {
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const handleAdminLogin = (password: string): boolean => {
-    if (password.trim() === 'pr4k0m') {
+    const allowedPasswords = ['pr4k0m', '1p45n'];
+    if (allowedPasswords.includes(password.trim())) {
       setIsAdmin(true);
       showToast('Akses Admin berhasil diaktifkan.', 'success');
       return true;
@@ -68,7 +58,6 @@ export default function App() {
     try {
       const res = await fetchSpreadsheetData();
       setAsnList(res.data);
-      setSyncStatus(res.status);
       return res;
     } catch (err: any) {
       console.error('Error loading data:', err);
@@ -199,8 +188,6 @@ export default function App() {
         }}
         isSyncing={isSyncing}
         onSync={handleManualSync}
-        onOpenSheetsModal={() => setShowSheetsModal(true)}
-        sheetConnected={syncStatus.connected}
         totalSudah={totalSudah}
         totalASN={asnList.length}
       />
@@ -258,27 +245,10 @@ export default function App() {
           </div>
 
           <div className="flex items-center space-x-4">
-            <button
-              onClick={() => setShowSheetsModal(true)}
-              className="text-emerald-800 hover:text-emerald-950 font-medium flex items-center gap-1 hover:underline cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-              Webhook Aktif ({SHEET_NAME}) <ExternalLink className="w-3 h-3" />
-            </button>
-            <span>•</span>
             <span className="font-semibold text-slate-600">Tahun 2026</span>
           </div>
         </div>
       </footer>
-
-      {/* Webhook & Sheets Integration Detail Modal */}
-      <SheetsModal
-        isOpen={showSheetsModal}
-        onClose={() => setShowSheetsModal(false)}
-        onSync={handleManualSync}
-        isSyncing={isSyncing}
-        syncStatus={syncStatus}
-      />
     </div>
   );
 }

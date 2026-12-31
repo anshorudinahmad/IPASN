@@ -70,7 +70,8 @@ export const SheetsModal: React.FC<SheetsModalProps> = ({
 
   const handleAdminLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (passwordInput.trim() === 'pr4k0m') {
+    const allowedPasswords = ['pr4k0m', '1p45n'];
+    if (allowedPasswords.includes(passwordInput.trim())) {
       setIsAdminAuthenticated(true);
       setAuthError('');
       setPasswordInput('');

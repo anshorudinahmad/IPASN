@@ -5,8 +5,7 @@ import {
   FileEdit, 
   ClipboardList, 
   RefreshCw, 
-  Building2,
-  Settings
+  Building2
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -14,8 +13,6 @@ interface NavbarProps {
   setActiveMenu: (menu: ActiveMenu) => void;
   isSyncing: boolean;
   onSync: () => void;
-  onOpenSheetsModal: () => void;
-  sheetConnected: boolean;
   totalSudah: number;
   totalASN: number;
 }
@@ -25,8 +22,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   setActiveMenu,
   isSyncing,
   onSync,
-  onOpenSheetsModal,
-  sheetConnected,
   totalSudah,
   totalASN,
 }) => {
@@ -71,7 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Right Action: Refresh & Settings */}
+          {/* Right Action: Refresh */}
           <div className="flex items-center space-x-2 sm:space-x-3">
             {/* Sync / Refresh Button */}
             <button
@@ -86,15 +81,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="hidden sm:inline text-xs font-semibold">
                 {isSyncing ? 'Menyinkronkan...' : 'Segarkan'}
               </span>
-            </button>
-
-            {/* Quick settings icon */}
-            <button
-              onClick={onOpenSheetsModal}
-              title="Pengaturan Webhook & Spreadsheet"
-              className="p-2 rounded-xl text-slate-500 hover:text-emerald-800 hover:bg-emerald-50 transition-colors cursor-pointer"
-            >
-              <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>

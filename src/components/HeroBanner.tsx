@@ -1,6 +1,6 @@
 import React from 'react';
 import { KemenagLogo } from './KemenagLogo';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Lock, CheckCircle2 } from 'lucide-react';
 
 interface HeroBannerProps {
   currentStep: 1 | 2 | 3;
@@ -71,7 +71,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             className={`flex items-center justify-between p-3.5 sm:p-4 rounded-2xl transition-all cursor-pointer text-left ${
               currentStep === 1
                 ? 'bg-white border-2 border-emerald-500 shadow-md ring-2 ring-emerald-500/10'
-                : 'bg-white/60 border border-slate-200 hover:bg-white hover:border-slate-300'
+                : 'bg-white/80 border border-emerald-200/80 hover:bg-white hover:border-emerald-300'
             }`}
           >
             <div className="flex items-center space-x-3.5">
@@ -79,21 +79,31 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                 className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-base shadow-xs ${
                   currentStep === 1
                     ? 'bg-[#006640] text-white'
+                    : hasSearchedASN
+                    ? 'bg-emerald-100 text-emerald-700'
                     : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                1
+                {hasSearchedASN && currentStep !== 1 ? (
+                  <CheckCircle2 className="w-5 h-5" />
+                ) : (
+                  '1'
+                )}
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
                     TAHAP 1
                   </span>
-                  {currentStep === 1 && (
-                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
+                  {currentStep === 1 ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                       Aktif
                     </span>
-                  )}
+                  ) : hasSearchedASN ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Selesai
+                    </span>
+                  ) : null}
                 </div>
                 <div className="text-sm font-extrabold text-slate-900">
                   Isikan NIP
@@ -103,52 +113,79 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-emerald-600" />
+            <ChevronRight className="w-4 h-4 text-emerald-600 shrink-0" />
           </button>
 
           {/* TAHAP 2 */}
           <button
             type="button"
+            disabled={!hasSearchedASN}
+            aria-disabled={!hasSearchedASN}
+            title={!hasSearchedASN ? 'Selesaikan Tahap 1 (Isikan NIP) terlebih dahulu' : undefined}
             onClick={() => {
               if (hasSearchedASN) onSelectStep(2);
-              else onSelectStep(1);
             }}
-            className={`flex items-center justify-between p-3.5 sm:p-4 rounded-2xl transition-all cursor-pointer text-left ${
-              currentStep === 2
-                ? 'bg-white border-2 border-emerald-500 shadow-md ring-2 ring-emerald-500/10'
-                : 'bg-white/60 border border-slate-200 hover:bg-white hover:border-slate-300'
+            className={`flex items-center justify-between p-3.5 sm:p-4 rounded-2xl transition-all text-left ${
+              !hasSearchedASN
+                ? 'bg-slate-100/75 border border-dashed border-slate-300 opacity-60 cursor-not-allowed select-none'
+                : currentStep === 2
+                ? 'bg-white border-2 border-emerald-500 shadow-md ring-2 ring-emerald-500/10 cursor-pointer'
+                : 'bg-white/75 border border-slate-200 hover:bg-white hover:border-emerald-300 cursor-pointer'
             }`}
           >
-            <div className="flex items-center space-x-3.5">
+            <div className="flex items-center space-x-3.5 min-w-0">
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-base shadow-xs ${
-                  currentStep === 2
-                    ? 'bg-[#006640] text-white'
-                    : 'bg-slate-100 text-slate-700'
+                className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-base shrink-0 ${
+                  !hasSearchedASN
+                    ? 'bg-slate-200/90 text-slate-400'
+                    : currentStep === 2
+                    ? 'bg-[#006640] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 shadow-xs'
                 }`}
               >
                 2
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <span
+                    className={`text-[10px] font-extrabold uppercase tracking-wider ${
+                      !hasSearchedASN ? 'text-slate-400' : 'text-emerald-800'
+                    }`}
+                  >
                     TAHAP 2
                   </span>
-                  {currentStep === 2 && (
-                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
+                  {!hasSearchedASN ? (
+                    <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200/90 text-slate-500">
+                      <Lock className="w-2.5 h-2.5" />
+                      Terkunci
+                    </span>
+                  ) : currentStep === 2 ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                       Aktif
                     </span>
-                  )}
+                  ) : null}
                 </div>
-                <div className="text-sm font-extrabold text-slate-900">
+                <div
+                  className={`text-sm font-extrabold ${
+                    !hasSearchedASN ? 'text-slate-500' : 'text-slate-900'
+                  }`}
+                >
                   Pengisian IP ASN
                 </div>
-                <div className="text-[11px] text-slate-500 font-medium">
-                  Input 4 dimensi IP
+                <div
+                  className={`text-[11px] font-medium ${
+                    !hasSearchedASN ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  {!hasSearchedASN ? 'Selesaikan Tahap 1 dahulu' : 'Input 4 dimensi IP'}
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-emerald-600" />
+            {!hasSearchedASN ? (
+              <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-emerald-600 shrink-0" />
+            )}
           </button>
         </div>
       </div>
